@@ -13,7 +13,7 @@ It holds 30 FPS for nearly all of the time on the device it was made on. The onl
 3. Copy everything inside the `port` folder to `roms/ports` on the card.
 4. On the handheld, update the games list and start **Fallout New Vegas** from Ports. PortMaster needs to be installed.
 
-Updating later? Keep `roms/ports/newvegas/data/saves`: that's where your saves are.
+Updating later? Unpack the release's small update zip into `roms/ports`, replacing the `newvegas` program. Nothing needs converting again, and your saves stay.
 
 ## Controls
 

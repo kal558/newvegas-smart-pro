@@ -88,6 +88,7 @@ sdl! {
     SDL_NumJoysticks() -> c_int;
     SDL_IsGameController(c_int) -> c_int;
     SDL_GameControllerOpen(c_int) -> P;
+    SDL_GameControllerMapping(P) -> *const c_char;
     SDL_GameControllerGetButton(P, c_int) -> u8;
     SDL_GameControllerGetAxis(P, c_int) -> i16;
     SDL_OpenAudioDevice(*const c_char, c_int, *const AudioSpec, *mut AudioSpec, c_int) -> u32;
@@ -463,7 +464,8 @@ unsafe fn pad(data: *mut SceCtrlData) -> u32 {
         for i in 0..(s.SDL_NumJoysticks)() {
             if (s.SDL_IsGameController)(i) != 0 {
                 c = (s.SDL_GameControllerOpen)(i) as usize;
-                crate::info!("Controller {i} opened");
+                let m = (s.SDL_GameControllerMapping)(c as P);
+                crate::info!("Controller {i} opened: {}", if m.is_null() { "no mapping".into() } else { CStr::from_ptr(m).to_string_lossy() });
                 break;
             }
         }

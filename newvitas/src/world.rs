@@ -14647,6 +14647,12 @@ impl World {
                     }
                 })
                 .filter(|(k, _)| self.game.ref_enabled(self.activators[*k].0))
+                // An invisible trigger volume is walked into, not used: the one at Doc
+                // Mitchell's front door ("Gas Valve") took the press meant for the door.
+                .filter(|(k, _)| {
+                    let r = self.activators[*k].0;
+                    !self.triggers.iter().any(|t| t.0 == r) || self.game.answers_use(r)
+                })
                 .min_by(|a, b| a.1.total_cmp(&b.1))
                 .map(|(k, _)| k)
         } else {

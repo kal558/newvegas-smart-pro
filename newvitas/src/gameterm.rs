@@ -454,6 +454,12 @@ impl GameLayer {
         g.world.is_enabled(id).ok()
     }
 
+    /// Whether `r`'s script has an OnActivate block (a bear trap's has, a plain trigger's not).
+    pub fn answers_use(&self, r: u32) -> bool {
+        let GameLayer::Running(g, ..) = self else { return true };
+        g.ref_script(FormId(r)).and_then(|s| g.data.script(s)).is_some_and(|u| u.has_block(fnv_game::game::event::ON_ACTIVATE))
+    }
+
     /// Whether NVForever has placed reference `r` in the world (not disabled).
     pub fn ref_enabled(&self, r: u32) -> bool {
         let GameLayer::Running(g, ..) = self else { return true };
