@@ -138,6 +138,8 @@ impl FrameStats {
 }
 
 fn main() {
+    #[cfg(not(target_os = "vita"))]
+    port::read_settings();
     log::init(config::DATA_DIR, config::LOG_FILE);
     info!("New Vitas boot test (Rust), target {} FPS", config::TARGET_FPS);
     // Why a run ends, kept: a panic's message and place (with its thread) in the log.

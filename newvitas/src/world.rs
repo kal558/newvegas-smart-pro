@@ -11,6 +11,10 @@
 //! Prefers cooked cells (`ux0:data/newvitas/cooked`, made on the PC by `nvv-cook`): no NIF
 //! decoding and a few draws per cell. Falls back to decoding the game's files on the Vita.
 
+#[cfg(windows)]
+#[path = "tour.rs"]
+mod tour;
+
 use crate::config::{self, MIB};
 use crate::sys;
 use glam::{Mat4, Vec3};
@@ -2100,6 +2104,12 @@ fn lob_direction(from: Vec3, to: Vec3, speed: f32, gravity: f32) -> Vec3 {
     (f * angle.cos() + Vec3::Z * angle.sin()).normalize_or(Vec3::Y)
 }
 
+/// Furniture with nothing to see, placed only for the game's own people (a wall to lean on, a
+/// dealer's place): the player is not offered it.
+fn actors_only(name: &str) -> bool {
+    name.contains("Marker") || name.contains("FloorSleep") || name.starts_with("Floor Sit") || matches!(name, "WallLean" | "CrusifixFurniture" | "Rstrained Sit" | "NVDieingSoldierL" | "NVGrindWheel")
+}
+
 fn stick(v: u8) -> f32 {
     // A dead zone of a fifth of the travel, the rest scaled back to the whole range (a small
     // push still moves slowly; a worn stick's lean while resting does not).
@@ -2122,6 +2132,8 @@ impl World {
         #[cfg(not(target_os = "vita"))]
         if crate::port::bench() && self.menu.is_none() && self.intro.is_none() && self.credits.is_none() {
             match crate::port::bench_step() {
+                #[cfg(windows)]
+                1 | 2 if crate::port::touring() => self.tour_frame(),
                 1 => self.enter(Place::Exterior(WASTELAND_NV), Vec3::new(-71680.0, 300.0, 8248.0), 0.0),
                 2 => {
                     self.controls_off = Default::default();
@@ -14650,8 +14662,8 @@ impl World {
                 // An invisible trigger volume is walked into, not used: the one at Doc
                 // Mitchell's front door ("Gas Valve") took the press meant for the door.
                 .filter(|(k, _)| {
-                    let r = self.activators[*k].0;
-                    !self.triggers.iter().any(|t| t.0 == r) || self.game.answers_use(r)
+                    let t = &self.activators[*k];
+                    !(t.3 == "Gas Valve" || self.triggers.iter().any(|v| v.0 == t.0)) || (self.door.is_none() && self.game.answers_use(t.0))
                 })
                 .min_by(|a, b| a.1.total_cmp(&b.1))
                 .map(|(k, _)| k)
@@ -14677,7 +14689,7 @@ impl World {
                     let _ = (feet, flat);
                     pick_capsule(eye, view, t.2, t.2 + Vec3::Z * 90.0, 40.0, PICK_REACH).map(|d| (k, d))
                 })
-                .filter(|(k, _)| self.game.ref_enabled(self.seats[*k].0) && !self.game.seat_taken(self.seats[*k].0))
+                .filter(|(k, _)| !actors_only(&self.seats[*k].5) && self.game.ref_enabled(self.seats[*k].0) && !self.game.seat_taken(self.seats[*k].0))
                 .min_by(|a, b| a.1.total_cmp(&b.1))
                 .map(|(k, _)| k)
         } else {
@@ -15851,7 +15863,7 @@ impl World {
             .doors
             .iter()
             .enumerate()
-            .filter(|(_, d)| d.at == here && Vec3::from(d.pos).distance(eye) < DOOR_REACH + 200.0 && !self.game.ref_destroyed(d.form_id))
+            .filter(|(_, d)| d.at == here && Vec3::from(d.pos).distance(eye) < DOOR_REACH + 200.0 && self.game.ref_enabled(d.form_id) && !self.game.ref_destroyed(d.form_id))
             .filter_map(|(i, d)| {
                 let p = Vec3::from(d.pos);
                 pick_capsule(eye, view, p, p + Vec3::Z * 180.0, 55.0, PICK_REACH).map(|t| (i, t))

@@ -13,7 +13,7 @@ It holds 30 FPS for nearly all of the time on the device it was made on. The onl
 3. Copy everything inside the `port` folder to `roms/ports` on the card.
 4. On the handheld, update the games list and start **Fallout New Vegas** from Ports. PortMaster needs to be installed.
 
-Updating later? Unpack the release's small update zip into `roms/ports`, replacing the `newvegas` program. Nothing needs converting again, and your saves stay.
+Already installed v1.0 or v1.1? Unpack the release's small update zip into `roms/ports`, replacing the `newvegas` program. Nothing needs converting again, and your saves stay.
 
 ## Controls
 
@@ -47,7 +47,7 @@ Edit `newvegas/settings.txt` on the card:
 ## Known gaps
 
 - The intro film doesn't play.
-- Only tested on one Smart Pro with Knulli Scarab. Other PowerVR handhelds might work.
+- Only tested on one Smart Pro with Knulli Scarab. Other handhelds might work. Screens that aren't 16:9 should get black bars (untested).
 
 ## What's different from New Vitas
 

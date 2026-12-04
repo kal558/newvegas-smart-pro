@@ -4,7 +4,7 @@
 param([string]$Game, [string]$Cooked = "$PSScriptRoot\cooked", [string]$Port = "$PSScriptRoot\port", [switch]$SkipCook)
 $ErrorActionPreference = "Stop"
 $tools = "$PSScriptRoot\tools"
-$data = "$Port\newvegas\data\cooked"
+$data = "$Port\newvegas\gamedata"
 
 if (-not $SkipCook) {
     Write-Host "1/3  Converting the game (you can close this and run it again: it carries on)" -ForegroundColor Cyan

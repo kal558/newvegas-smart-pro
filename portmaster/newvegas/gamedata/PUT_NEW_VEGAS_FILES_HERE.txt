@@ -1,0 +1,9 @@
+This port needs your own copy of Fallout: New Vegas from Steam, converted on a Windows PC.
+
+1. Install Fallout: New Vegas from Steam on the PC.
+2. Download the newest "newvegas-smart-pro" zip from https://github.com/kal558/newvegas-smart-pro/releases
+   and unpack it somewhere with 25 GB free, outside the game's folder.
+3. Run "Convert my game.bat". It finds the game, only reads it, and takes 35 minutes or more.
+4. Copy everything inside port\newvegas\gamedata on the PC into this folder.
+
+This folder should then hold game.snap and folders such as actors, interiors and textures.

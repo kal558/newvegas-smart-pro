@@ -26,13 +26,13 @@ export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 # settings.txt: NVV_SCALE=0.75 draws fewer pixels (faster), NVV_VSYNC=0 shows the real speed
 [ -f settings.txt ] && set -a && source ./settings.txt && set +a
 
-$ESUDO chmod a+x "$GAMEDIR/newvegas" 2>/dev/null
+$ESUDO chmod a+x "$GAMEDIR/newvegas.aarch64" 2>/dev/null
 $GPTOKEYB "newvegas" &
-pm_platform_helper "$GAMEDIR/newvegas"
+pm_platform_helper "$GAMEDIR/newvegas.aarch64"
 free -m
 for s in 1 1.34; do
   echo "=== SCALE $s"
-  NVV_VSYNC=0 NVV_SCALE=$s NVV_BENCH=1 NVV_FPS=0 RUST_BACKTRACE=1 ./newvegas
+  NVV_VSYNC=0 NVV_SCALE=$s NVV_BENCH=1 NVV_FPS=0 RUST_BACKTRACE=1 ./newvegas.aarch64
 done
 echo "exit code $?"
 free -m

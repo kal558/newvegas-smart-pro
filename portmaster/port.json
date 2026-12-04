@@ -1,0 +1,43 @@
+{
+  "version": 4,
+  "name": "newvegas.zip",
+  "items": [
+    "Fallout New Vegas.sh",
+    "newvegas"
+  ],
+  "items_opt": [],
+  "attr": {
+    "title": "Fallout: New Vegas",
+    "porter": [
+      "kal558"
+    ],
+    "desc": "Cross the Mojave Wasteland in search of the man who shot you, and decide who controls New Vegas. An open-world role-playing game with shooting, factions and choices that matter. Runs on New Vitas, an open-source clean-room engine.",
+    "desc_md": null,
+    "inst": "Buy Fallout: New Vegas on Steam, convert it on a Windows PC with the steps at github.com/kal558/newvegas-smart-pro, and copy the converted gamedata folder to ports/newvegas/gamedata/.",
+    "inst_md": null,
+    "genres": [
+      "rpg",
+      "fps"
+    ],
+    "image": null,
+    "rtr": false,
+    "exp": false,
+    "runtime": [],
+    "store": [
+      {
+        "name": "Steam",
+        "gameurl": "https://store.steampowered.com/app/22380/Fallout_New_Vegas/",
+        "developerurl": "https://www.obsidian.net/"
+      }
+    ],
+    "availability": "paid",
+    "reqs": [
+      "!lowres",
+      "analog_2"
+    ],
+    "arch": [
+      "aarch64"
+    ],
+    "min_glibc": "2.28"
+  }
+}

@@ -3,7 +3,7 @@
 //! signatures, over SDL2 loaded at run time.
 //!
 //! The game draws at 960x544 as on the Vita, into a framebuffer of its own that `vglSwapBuffers`
-//! stretches over the window. `NVV_SCALE` (0.4 to 1) draws it at fewer pixels: the framebuffer
+//! scales to the window (bars where its shape differs). `NVV_SCALE` (0.4 to 1) draws it at fewer pixels: the framebuffer
 //! and every viewport on it shrink, the game does not notice.
 //!
 //! Settings from the environment: NVV_SCALE, NVV_VSYNC (swap interval), NVV_SDL (SDL2 library),
@@ -125,6 +125,29 @@ fn sdl_error() -> String {
     unsafe { CStr::from_ptr((sdl().SDL_GetError)()) }.to_string_lossy().into_owned()
 }
 
+/// `settings.txt` beside the program: NAME=value lines, where the environment does not set them.
+pub fn read_settings() {
+    for l in std::fs::read_to_string("settings.txt").unwrap_or_default().lines() {
+        if let Some((k, v)) = l.split_once('=').map(|(k, v)| (k.trim(), v.trim())) {
+            if k.starts_with("NVV_") && std::env::var_os(k).is_none() {
+                std::env::set_var(k, v);
+            }
+        }
+    }
+}
+
+/// Where the 16:9 picture goes on a `w` by `h` screen: x0, y0, x1, y1, with bars unless it
+/// very nearly fits.
+fn fit(w: i32, h: i32) -> [i32; 4] {
+    let (a, b) = (w * 9, h * 16);
+    if (a - b).abs() * 30 < b {
+        return [0, 0, w, h];
+    }
+    let (pw, ph) = if a > b { (h * 16 / 9, h) } else { (w, w * 9 / 16) };
+    let (x, y) = ((w - pw) / 2, (h - ph) / 2);
+    [x, y, x + pw, y + ph]
+}
+
 fn env_num(name: &str) -> Option<f32> {
     std::env::var(name).ok()?.trim().parse().ok()
 }
@@ -162,6 +185,7 @@ gl! {
     glGetString(u32) -> *const c_char;
     glClearColor(f32, f32, f32, f32);
     glClear(u32);
+    glClearBufferfv(u32, c_int, *const f32);
     glReadPixels(c_int, c_int, c_int, c_int, u32, u32, P);
     glGetError() -> u32;
 }
@@ -318,7 +342,11 @@ pub unsafe fn vglSwapBuffers(_common_dialog: u8) {
     (s.gl.glInvalidateFramebuffer)(FRAMEBUFFER, 1, depth.as_ptr());
     (s.gl.glBindFramebuffer)(READ_FRAMEBUFFER, s.fbo);
     (s.gl.glBindFramebuffer)(DRAW_FRAMEBUFFER, 0);
-    (s.gl.glBlitFramebuffer)(0, 0, s.w, s.h, 0, 0, s.out.0, s.out.1, GL_COLOR_BUFFER_BIT, 0x2601);
+    let [x0, y0, x1, y1] = fit(s.out.0, s.out.1);
+    if (x0, y0) != (0, 0) {
+        (s.gl.glClearBufferfv)(0x1800, 0, [0.0f32, 0.0, 0.0, 1.0].as_ptr());
+    }
+    (s.gl.glBlitFramebuffer)(0, 0, s.w, s.h, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, 0x2601);
     (sdl().SDL_GL_SwapWindow)(s.window as P);
     pace();
     (s.gl.glBindFramebuffer)(FRAMEBUFFER, s.fbo);
@@ -393,6 +421,12 @@ pub fn bench() -> bool {
     *B.get_or_init(|| std::env::var_os("NVV_BENCH").is_some())
 }
 
+/// Whether the test tour plays (`tour.rs`).
+pub fn touring() -> bool {
+    static T: OnceLock<bool> = OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("NVV_TOUR").is_some())
+}
+
 /// When the speed test first saw the game running, and went outside (microseconds, 0 not yet).
 static BENCH_LIVE: AtomicU64 = AtomicU64::new(0);
 static BENCH_OUT: AtomicU64 = AtomicU64::new(0);
@@ -414,7 +448,7 @@ pub fn bench_step() -> u32 {
             1
         }
         0 => 0,
-        t if now - t > 70_000_000 => {
+        t if now - t > 70_000_000 && !touring() => {
             crate::info!("BENCH: done");
             crate::log::shutdown();
             unsafe { sceKernelExitProcess(0) };
@@ -433,6 +467,7 @@ fn bench_pad(b: &mut u32, axes: &mut [i32; 4]) {
                 *b |= 0x4000;
             }
         }
+        _ if touring() => {}
         t => {
             let s = (now - t) / 1_000_000;
             if now % 1_500_000 < 120_000 {
@@ -707,3 +742,16 @@ pub fn restart() {
 
 #[allow(dead_code)]
 type Unused = GlFn;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn picture_fits_the_screen() {
+        use super::fit;
+        assert_eq!(fit(1280, 720), [0, 0, 1280, 720]);
+        assert_eq!(fit(960, 544), [0, 0, 960, 544]);
+        assert_eq!(fit(640, 480), [0, 60, 640, 420]);
+        assert_eq!(fit(720, 720), [0, 157, 720, 562]);
+        assert_eq!(fit(2560, 1080), [320, 0, 2240, 1080]);
+    }
+}

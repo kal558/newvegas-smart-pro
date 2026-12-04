@@ -121,6 +121,7 @@ pub fn cooked_dir() -> &'static str {
     static DIR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     DIR.get_or_init(|| match active_profile() {
         Some(p) => format!("{PROFILES_DIR}/{p}/cooked"),
+        None if is_cook(std::path::Path::new("gamedata")) => "gamedata".to_string(),
         None => BASE_COOKED_DIR.to_string(),
     })
 }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Fallout New Vegas.sh</path>
+    <name>Fallout: New Vegas</name>
+    <desc>You are a courier, shot and left for dead in the Mojave Desert. Track down the man who did it, choose between the factions fighting over New Vegas and Hoover Dam, and settle the future of the wasteland with guns, skills or words.</desc>
+    <releasedate>20101019T000000</releasedate>
+    <developer>Obsidian Entertainment</developer>
+    <publisher>Bethesda Softworks</publisher>
+    <genre>RPG</genre>
+    <image>./newvegas/screenshot.jpg</image>
+  </game>
+</gameList>
