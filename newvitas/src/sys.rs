@@ -177,6 +177,10 @@ pub struct MallInfo {
     pub keepcost: usize,
 }
 
+#[cfg(not(target_os = "vita"))]
+pub use crate::port::*;
+
+#[cfg(target_os = "vita")]
 extern "C" {
     // Memory
     pub fn sceKernelGetFreeMemorySize(info: *mut SceKernelFreeMemorySizeInfo) -> c_int;
@@ -265,6 +269,7 @@ extern "C" {
     pub fn glClear(mask: c_uint);
 }
 
+#[cfg(target_os = "vita")]
 extern "C" {
     fn __errno() -> *mut i32;
 }
@@ -272,6 +277,7 @@ extern "C" {
 /// `readlink` for Rust's std (`std::fs::read_link`, reached through NVForever's game layer):
 /// newlib on the Vita has none, and the Vita's file systems have no symbolic links, so it
 /// fails with ENOSYS [documented: newlib's errno.h, ENOSYS 88].
+#[cfg(target_os = "vita")]
 #[no_mangle]
 pub extern "C" fn readlink(_path: *const c_char, _buf: *mut c_char, _size: usize) -> isize {
     unsafe { *__errno() = 88 };
@@ -284,11 +290,15 @@ pub extern "C" fn readlink(_path: *const c_char, _buf: *mut c_char, _size: usize
 // nm: `invoke_splashscreen` from vgl.o; `clear_splashscreen`, `is_splashscreen_active` and
 // `splash_mutex` from gxm.o) means the linker never pulls it in: no splash, the library
 // left as installed. `is_splashscreen_active` stays false, so gxm never waits on it.
+#[cfg(target_os = "vita")]
 #[no_mangle]
 pub static mut is_splashscreen_active: u8 = 0;
+#[cfg(target_os = "vita")]
 #[no_mangle]
 pub static mut splash_mutex: [i32; 2] = [0; 2];
+#[cfg(target_os = "vita")]
 #[no_mangle]
 pub extern "C" fn invoke_splashscreen() {}
+#[cfg(target_os = "vita")]
 #[no_mangle]
 pub extern "C" fn clear_splashscreen() {}

@@ -27,7 +27,7 @@ fn main() {
         .unwrap_or((-18, 0));
     let radius: i32 = opt("--radius").and_then(|s| s.parse().ok()).unwrap_or(2);
     let cells_opt = opt("--cells");
-    let skip_mips: u32 = opt("--skip-mips").and_then(|s| s.parse().ok()).unwrap_or(2);
+    let skip_mips: u32 = opt("--skip-mips").and_then(|s| s.parse().ok()).unwrap_or(1);
     let lod = args.iter().position(|a| a == "--lod").map(|i| args.remove(i)).is_some();
     // --all: every exterior cell of the worldspace's grid (-64..63), instead of a block.
     let all = args.iter().position(|a| a == "--all").map(|i| args.remove(i)).is_some();

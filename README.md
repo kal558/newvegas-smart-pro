@@ -1,115 +1,76 @@
-# New Vitas
+# Fallout: New Vegas on the TrimUI Smart Pro
 
-An open-source, clean-room port of **Fallout: New Vegas** for the **PlayStation Vita**, built on top of [NVForever](https://github.com/LootJunkieAzza/NVForever)'s format and game-simulation crates with a custom Vita engine and renderer written from scratch in Rust (`vitaGL` / GXM).
+*New Vegas* running natively on a TrimUI Smart Pro (Allwinner A133P, PowerVR GE8300, 1 GB RAM) with [Knulli](https://knulli.org/). No emulation and no streaming: it is a port of [New Vitas](https://github.com/elpepi21/NVForever/tree/newvitas-source), the open-source PS Vita engine.
 
-Like NVForever, it runs on the data files from *your own copy* of the game (Steam, GOG, or Epic Games; base game plus optional DLCs). It ships no Bethesda content and contains no Bethesda or Gamebryo code.
+It holds 30 FPS for nearly all of the time on the device it was made on. The only dips seen were short loading pauses.
 
-New Vitas is not affiliated with or endorsed by Bethesda Softworks, ZeniMax Media, Microsoft, Obsidian Entertainment, or Sony Interactive Entertainment. See [LICENSE](LICENSE) and [nvforever/LEGAL.md](nvforever/LEGAL.md).
+**You need your own copy of the game** (Steam, GOG or Epic, on a Windows PC). There are no game files here, and please don't share the ones you convert.
 
-## What's in the Vita port
+## Install
 
-The goal is to get as close to 1:1 *New Vegas* as the handheld allows, while feeling native on the Vita instead of like a cramped PC port:
+1. Download the zip from [Releases](../../releases) and unpack it somewhere with about 25 GB free, outside the game's folder.
+2. Run **Convert my game.bat**. It finds the game, reads it and makes the port's files. It took about 35 minutes on a Ryzen 5 7500F.
+3. Copy everything inside the `port` folder to `roms/ports` on the card.
+4. On the handheld, update the games list and start **Fallout New Vegas** from Ports. PortMaster needs to be installed.
 
-- **Full game simulation:** quests, scripts, dialogue with voices and lip-sync, S.P.E.C.I.A.L., skills, perks, traits, FaceGen character creation (using the Vita's native on-screen keyboard to type your name), V.A.T.S., ranged and melee combat (iron sights, ammo swapping, weapon mods, condition/repair, DT/DR, frontal melee blocking, crippled limbs, dismemberment and ragdolls), stealth and crime, lockpicking, terminal hacking, crafting, barter, Caravan, casino tables, companions, radio stations, weather, hardcore mode, Vita trophy support, and the story DLCs.
-- **Front touchscreen everywhere:** you can play menus almost entirely by touch — Pip-Boy tabs, sub-pages, items, dropping/hotkeying gear, fast travel on the map, radio stations, dialogue choices, loot and barter lists, category headers, crafting recipes, repair services, level-up points, the sleep/wait slider, pause/settings/saves, terminal entries, hacking dump words, lockpicking, Caravan cards, and radial wheels. Out in the world, holding your finger on loose objects or ragdoll bodies lets you grab, carry, and throw them.
-- **Rear touchpad & gyro aiming:** a quick single-finger tap on the back touchpad opens **V.A.T.S.** (filtered so just resting your fingers on the back of the Vita won't trigger it by accident), and you can use the motion sensor / gyroscope for fine aiming while looking down sights (`L`), adjustable in Settings.
-- **Vita button layout:**
-  - Short press **Circle** opens the Pip-Boy; holding **Circle** toggles the Pip-Boy light.
-  - **D-Pad Up** opens an 8-slot quick-select wheel (bind weapons or aid with **START** in the Pip-Boy, then pick with the stick, D-pad, or touch).
-  - **D-Pad Left** swaps ammo types; **D-Pad Down** toggles sneak.
-  - **L** aims down sights with guns, or raises your guard to block frontal hits with melee weapons and fists.
-  - **Triangle** jumps in the world, or drops the selected item in the Pip-Boy.
+Updating later? Keep `roms/ports/newvegas/data/saves`: that's where your saves are.
 
-## Performance & Vita setup
+## Controls
 
-Fitting *New Vegas* onto a 2011 handheld takes some heavy lifting. On PC, a tool pre-cooks your game's meshes, textures, navmeshes, sounds, and quest state into formats the Vita can stream fast across all 4 CPU cores without blowing through RAM.
+| | |
+|---|---|
+| Left / right stick | Move / look |
+| R2 / L2 | Fire / aim |
+| L1 or D-pad down | Crouch |
+| R1 | V.A.T.S. |
+| A | Use, talk, open |
+| B | Pip-Boy (hold for the light) |
+| X | Reload (hold to put the gun away) |
+| Y | Jump |
+| D-pad up / left / right | Quick wheel / change ammo / stimpak |
+| Start | Menu |
 
-- **Target:** **30 FPS** at native `960×544`, streaming a `3×3` grid of exterior cells around the player plus `20×20` cells of distant LOD.
-- **Memory:** uses Vita extra-RAM mode (`DMR.skprx`, up to ~`381 MiB` main RAM) alongside a strict `38 MiB` LRU VRAM texture cache so the Mojave, NPCs, audio, and `game.snap` quest state all fit together without crashing on cell transitions.
-- **Overclocking:** running **PSVshell** at `444` or `500 MHz` CPU / `222 MHz` GPU (plus `CapUnlocker.skprx` to unlock the 4th core for background streaming and audio) is strongly recommended. Dense spots and big fights push the Vita hard; the app never changes clocks behind your back, so overclocking is up to you (keep heat and battery wear in mind).
+## Settings
 
-## Getting started
+Edit `newvegas/settings.txt` on the card:
 
-### 1. Prepare your PS Vita
-- HENkaku / Enso with **Enable Unsafe Homebrew** turned on in HENkaku Settings.
-- `ur0:data/libshacccg.suprx` installed (required by `vitaGL` for shader compilation, e.g. via ShaRKBR33D or PIB Configuration).
-- Recommended kernel plugins under `*KERNEL` in `ur0:tai/config.txt`:
-  - `DMR.skprx` (unlocks extra main RAM needed for full world + quest state)
-  - `CapUnlocker.skprx` (lets worker and audio threads use the 4th CPU core)
-  - `PSVshell` (for CPU/GPU overclocking)
+| Setting | What it does |
+|---|---|
+| `NVV_SCALE=1` | 960x544. `0.75` is faster; `1.34` is the screen's own 1280x720 (untested) |
+| `NVV_VSYNC=0` | `1` waits for the screen (untested) |
+| `NVV_FPS=30` | The frame limit; `0` for none |
+| `NVV_PRECISION=medium` | Lower-precision shaders: faster, perhaps rougher lighting |
+| `NVV_SWAP_AB=1` | Swaps A with B and X with Y |
 
-### 2. Cook your game files on PC
-1. Install your own copy of *Fallout: New Vegas* on Windows (Steam, GOG, or Epic Games; DLCs are detected and included automatically if you have them).
-2. Unpack `newvitas-cooker` **outside** the game folder and run `nvv-cooker.exe`. If it doesn't find your install automatically, point it there manually:
-   ```powershell
-   nvv-cooker.exe --game "C:\path\to\Fallout New Vegas"
-   ```
-3. Cooking needs around **14 GB** of free space while working (~**9 GB** final size) and takes a good while. If you close it partway through, running it again resumes from the step where it stopped (`--list`, `--from <step>`, and `--only <step>` are also available). Your PC game folder is only read, never modified.
+**New Vegas Speed Test** in Ports plays by itself for about four minutes and writes `newvegas/speedtest.txt`.
 
-### 3. Copy to the Vita & play
-1. Copy the generated `cooked` folder (without `_work`) to your Vita at:
-   ```text
-   ux0:data/newvitas/cooked
-   ```
-2. Install `newvitas.vpk` through VitaShell and launch **New Vitas**.
+## Known gaps
 
-Settings, saves, and `log.txt` all live under `ux0:data/newvitas/`. Never share cooked folders — they are built from your own copy of the game for personal use.
+- The intro film doesn't play.
+- Only tested on one Smart Pro with Knulli Scarab. Other PowerVR handhelds might work.
 
-## Mods & importing PC saves
+## What's different from New Vitas
 
-### Mods
-Because the Vita streams pre-cooked packs instead of raw PC archives on the fly, mods are cooked into separate profiles on PC:
+- The Vita's system calls are replaced by SDL2 and OpenGL ES 3 (`newvitas/src/port.rs`).
+- Textures are converted to ETC2, which this chip can read (`etcconv/`), at twice the Vita version's resolution.
+- Characters and weapons take light from nearby lamps indoors, and outdoor shadows are softer.
+- Controls, look speed and memory limits suit the Smart Pro.
 
-```powershell
-nvv-cooker.exe --profile MyMods --mods "ModA.esp,ModB.esm"
-```
+The original readme is in [README-vita.md](README-vita.md).
 
-Copy `profiles/MyMods/cooked` to `ux0:data/newvitas/profiles/MyMods/cooked` on your memory card. Once at least one profile is on the card, a **MODS** entry appears on the Vita's main menu so you can switch between vanilla and any mod profile (each profile keeps its own saves).
-
-Mods made of plugins, quests, and assets (`Data` loose files + `.esp`/`.esm`) work. Mods that need PC `.dll` engine plugins or ENB won't load, though many script-extender functions (xNVSE / JIP / JohnnyGuitar) built into NVForever's clean-room script VM still run.
-
-### Bringing over a PC save (`.fos`)
-Drop any vanilla/DLC PC `.fos` save (and its `.nvse` co-save, if it has one) into `ux0:data/newvitas/import/` on your Vita — an **IMPORT** option will show up on the main menu to convert and load it right on the console. You can also convert saves on PC ahead of time:
-
-```powershell
-nvv-fosimport.exe "C:\Users\<you>\Documents\My Games\FalloutNV\Saves\Save 12.fos" cooked
-```
-
-Then copy the generated save slot folder into `ux0:data/newvitas/saves/`. Your original `.fos` file is only read.
-
-## Building from source
-
-```powershell
-git clone --recurse-submodules --branch newvitas-source https://github.com/elpepi21/NVForever.git NewVitas
-```
-
-Needs [Rust](https://rustup.rs) and Python 3.11+.
-
-### PC cooker & tools (Windows)
-```powershell
-cd newvitas
-powershell -File package-cooker.ps1
-```
-Builds all host cooking binaries in release mode and bundles them with NVForever's format schemas into `newvitas/dist/newvitas-cooker/`.
-
-### PS Vita `.vpk` (WSL Ubuntu)
-The build generates a default LiveArea banner and icon. To include trophies, set `NVV_ACHIEVEMENT_CATALOG` to the `achievements.json` generated by your PC cooker.
-
-Needs a hard-float [VitaSDK](https://vitasdk.org/) setup (`vita-env.sh`), nightly Rust (`rust-src`), and `cargo-vita`:
+## Build it yourself
 
 ```bash
-cd newvitas
-./build-vpk.sh
+git clone --recurse-submodules <this repository>
+bash build/build-arm.sh
 ```
-Produces `newvitas/out/newvitas.vpk` (plus `newvitas/out/newvitas.unstripped.elf` with debug line tables for `arm-vita-eabi-addr2line` on crash dumps).
 
-## Bugs & logs
+That's the Smart Pro program, built on Windows with Git Bash, [Rust](https://rustup.rs), [Zig](https://ziglang.org) and Python. The converter tools come from `newvitas/package-cooker.ps1`, and `etcconv` is a plain `cargo build --release`.
 
-Crash dumps and runtime logs on the Vita are written to `ux0:data/newvitas/log.txt` (and `ux0:data/` `.psp2dmp` dumps). Never attach copyrighted game files or cooked assets when reporting issues.
+## Credits and licence
 
-## Credits & Licence
+- [New Vitas](https://github.com/elpepi21/NVForever/tree/newvitas-source), the Vita engine this is built on.
+- [NVForever](https://github.com/LootJunkieAzza/NVForever), the clean-room game logic underneath it.
+- [PortMaster](https://portmaster.games), whose launcher tools it uses.
 
-- **[NVForever](https://github.com/LootJunkieAzza/NVForever)** (`LootJunkieAzza` and contributors) — clean-room *Fallout: New Vegas* format parsers, world/combat rules, AI, and script/quest simulation crates that power the game layer.
-- **[VitaSDK](https://vitasdk.org/)** and **[vitaGL](https://github.com/Rinnegatamante/vitaGL)** (`Rinnegatamante`) — PS Vita toolchain and OpenGL/GXM driver.
-
-Licensed under **GPL-3.0-or-later**; see [LICENSE](LICENSE) and [nvforever/LEGAL.md](nvforever/LEGAL.md).
+GPL-3.0-or-later, like New Vitas: see [LICENSE](LICENSE). Not affiliated with or endorsed by Bethesda, ZeniMax, Microsoft, Obsidian or TrimUI.

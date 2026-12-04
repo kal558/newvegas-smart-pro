@@ -1,26 +1,22 @@
-# Local agent instructions, settings, and generated graphs.
-AGENTS.md
-CLAUDE.md
-.agents/
-.codex/
-.claude/
-graphify-out/
+# builds
+target/
+target-arm/
+/port/newvegas/newvegas
+/dist/
 
-# Local game data, outputs, and development workspaces.
-/backups/
-/engine/
-/fnv_decomp/
-saves/
-profiles/
+# Never the game: nothing made from it belongs here
 cooked/
+/port/newvegas/data/
+saves/
+samples/
 *.esm
 *.esp
 *.bsa
 *.fos
 *.nvse
 *.snap
+*.dds
 *.log
-log.txt
-log_prev.txt
+log*.txt
 __pycache__/
 *.pyc

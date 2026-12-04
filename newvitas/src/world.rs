@@ -991,6 +991,16 @@ impl World {
 }
 
 fn renderer() -> Option<Renderer> {
+    if let Some(r) = renderer_once() {
+        return Some(r);
+    }
+    crate::warn!("World: trying again with medium precision shaders");
+    #[allow(unused_unsafe)]
+    unsafe { std::env::set_var("NVV_PRECISION", "medium") };
+    renderer_once()
+}
+
+fn renderer_once() -> Option<Renderer> {
     let gl = unsafe {
         glow::Context::from_loader_function(|s| {
             let c = CString::new(s).unwrap();
@@ -1124,6 +1134,11 @@ pub fn load() -> Option<World> {
     let game_layer = crate::gamelayer::GameLayer::NotStarted;
     let mut r = renderer()?;
     r.textures.budget_bytes = config::TEXTURE_BUDGET_BYTES;
+    #[cfg(not(target_os = "vita"))]
+    {
+        r.textures.max_levels = u32::MAX;
+        r.textures.gxm_direct = false;
+    }
     let blast_fx = crate::blastfx::BlastFx::load(&mut r, Path::new(config::cooked_dir()));
     // The cook's code page (a translation's: Russian 1251, Chinese 936), before any of its
     // text is read or drawn.
@@ -2104,6 +2119,20 @@ impl World {
         }
         let pad = &sys::SceCtrlData { time_stamp: pad.time_stamp, buttons: pad.buttons, lx, ly, rx, ry, pressure: pad.pressure, reserved: pad.reserved };
         self.race_stick = (rx, ry);
+        #[cfg(not(target_os = "vita"))]
+        if crate::port::bench() && self.menu.is_none() && self.intro.is_none() && self.credits.is_none() {
+            match crate::port::bench_step() {
+                1 => self.enter(Place::Exterior(WASTELAND_NV), Vec3::new(-71680.0, 300.0, 8248.0), 0.0),
+                2 => {
+                    self.controls_off = Default::default();
+                    self.hour = 13.0;
+                    self.opening_cam = None;
+                    self.opening_wait = None;
+                    self.seated = None;
+                }
+                _ => {}
+            }
+        }
         let pressed = pad.buttons & !self.held;
         self.held = pad.buttons;
         self.last_dt = dt;
@@ -2691,8 +2720,8 @@ impl World {
         // The view is the dialogue camera's while it frames the speaker.
         let look = if self.controls_off[4] || face.is_some() || self.vats.mode != nvv_game::vats::Mode::Off || self.vats_origin.is_some() { 0.0 } else { look };
         let (turn, flip) = (self.settings.look_scale(), if self.settings.invert_y { -1.0 } else { 1.0 });
-        self.yaw -= stick(pad.rx) * 1.6 * dt * look * turn;
-        self.pitch = (self.pitch - flip * stick(pad.ry) * 1.2 * dt * look * turn).clamp(-PITCH_LIMIT, PITCH_LIMIT);
+        self.yaw -= stick(pad.rx) * 2.6 * dt * look * turn;
+        self.pitch = (self.pitch - flip * stick(pad.ry) * 1.9 * dt * look * turn).clamp(-PITCH_LIMIT, PITCH_LIMIT);
         // Fine aiming with the gyroscope, added to the stick: only down the sights in live
         // first-person play (not in a menu, V.A.T.S., the dialogue camera, nor while the
         // weapon comes out, goes away or reloads), scaled by how far the view has narrowed.
@@ -3498,16 +3527,16 @@ impl World {
                     });
                     self.light_level = (ambient + lamps + if self.pipboy_light { PIPBOY_DETECT_LIGHT } else { 0.0 }).min(100.0);
                 }
-                let (light, clear) = nvv_render::sky::interior_light(i);
+                let (mut light, clear) = nvv_render::sky::interior_light(i); light.ambient *= 1.5;
                 let light = pipboy_lit(self.pipboy_light, self.eye, self.blast_light, graded(light));
                 w.draw(&mut self.renderer, &viewproj, cam, &light, clear, config::SMALL_DISTANCE);
                 if let Some(a) = &self.actors {
                     let planes = nvv_render::cooked::frustum_planes(&viewproj);
-                    let al = pipboy_lit(self.pipboy_light, self.eye, self.blast_light, graded(nvv_render::sky::interior_actor_light(i)));
+                    let al = pipboy_lit(self.pipboy_light, self.eye, self.blast_light, graded(lamp_lit(self.lamps.get(cell), self.body.pos, nvv_render::sky::interior_actor_light(i))));
                     a.borrow_mut().draw(&mut self.renderer, Place::Interior(*cell), &viewproj, &planes, cam, &al, self.seconds, &spawn_job);
                     self.renderer.end();
                 }
-                let al = pipboy_lit(self.pipboy_light, self.eye, self.blast_light, graded(nvv_render::sky::interior_actor_light(i)));
+                let al = pipboy_lit(self.pipboy_light, self.eye, self.blast_light, graded(lamp_lit(self.lamps.get(cell), self.body.pos, nvv_render::sky::interior_actor_light(i))));
                 self.draw_body(&viewproj, cam, &al, dt);
                 self.blast_fx.draw(&mut self.renderer, &viewproj, self.proj.y_axis.y * 272.0);
                 self.draw_gun(dir, &al);
@@ -3531,6 +3560,8 @@ impl World {
         // weather's sunlight, day and night (NVForever detection.md §3, fitted to the
         // original), plus the Pip-Boy light.
         self.light_level = (light.sun_col.max_element() as f64 * 100.0 + if self.pipboy_light { PIPBOY_DETECT_LIGHT } else { 0.0 }).clamp(0.0, 100.0);
+        light.ambient += light.sun_col * 0.16;
+        light.sun_col *= 0.92;
         let underwater = self.water.as_ref().filter(|_| self.world == WASTELAND_NV)
             .and_then(|w| w.look_under(cam)).map(|look| look.deep);
         if let Some(deep) = underwater {
@@ -13724,7 +13755,7 @@ impl World {
         let file = path.file_name().and_then(|f| f.to_str()).unwrap_or("?").to_string();
         let (tx, rx) = std::sync::mpsc::channel();
         let (cooked, out) = (PathBuf::from(config::cooked_dir()), saves_root());
-        let spawned = std::thread::Builder::new().name("nv_import".into()).stack_size(2 * 1024 * 1024).spawn(move || {
+        let spawned = std::thread::Builder::new().name("nv_import".into()).stack_size(4 * (2 * 1024 * 1024)).spawn(move || {
             let t = crate::now_us();
             let r = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| {
                 let cosave = std::fs::read(path.with_extension("nvse")).ok();
@@ -13763,6 +13794,8 @@ impl World {
             let r = sys::sceAppMgrLoadExec(c"app0:/eboot.bin".as_ptr(), core::ptr::null(), core::ptr::null());
             crate::log::after_shutdown(&format!("Restart: sceAppMgrLoadExec came back ({:#x}); the run ends", r as u32));
         }
+        #[cfg(not(target_os = "vita"))]
+        crate::port::restart();
         // Still here: it did not start again; the run ends.
         self.quit = true;
     }
@@ -16804,6 +16837,30 @@ enum Ask {
 /// The original's pause menu column [NVForever pause.rs: Continue, Save, Load, Settings,
 /// Quit; observed on the original's screenshots]. Settings is not built (greyed).
 const PAUSE_ENTRIES: [&str; 5] = ["CONTINUE", "SAVE", "LOAD", "SETTINGS", "QUIT"];
+
+/// The lamps' light on people, the hands and the gun indoors: the room's is baked into its
+/// walls, and these stood nearly black in a lit room. Warm, from the brightest lamp near the player.
+fn lamp_lit(lamps: Option<&Vec<(Vec3, f32, f32)>>, feet: Vec3, mut l: nvv_render::Lighting) -> nvv_render::Lighting {
+    let chest = feet + Vec3::new(0.0, 0.0, 70.0);
+    let (mut sum, mut from) = (0.0f32, Vec3::ZERO);
+    for &(at, r, c) in lamps.into_iter().flatten() {
+        let to = at - chest;
+        let (d, r) = (to.length(), r * 2.5);
+        if d < r && d > 1.0 {
+            let k = c * (1.0 - d / r);
+            sum += k;
+            from += to / d * k;
+        }
+    }
+    let k = sum / (1.0 + sum);
+    let warm = Vec3::new(1.0, 0.88, 0.70);
+    l.ambient += Vec3::splat(0.18) + warm * 0.30 * k;
+    if let Some(dir) = (from + Vec3::new(0.0, 0.0, 0.2 * sum)).try_normalize() {
+        l.sun_dir = l.sun_dir.lerp(dir, k).try_normalize().unwrap_or(dir);
+        l.sun_col += warm * 0.5 * k;
+    }
+    l
+}
 
 /// `l` with the Pip-Boy's light at `eye` when `on`; a blast's flash (`blast`: where, radius,
 /// time left) takes the one point light while it lasts.

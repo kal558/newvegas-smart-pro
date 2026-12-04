@@ -420,7 +420,7 @@ impl TextureCache {
         let (w, hh) = h.level_dims(0);
         let src = bytes.get(h.data_offset()..h.data_offset() + format.level_size(w, hh))?;
         let rgba = match format.block_bytes() {
-            Some(_) => fnv_dds::decode_blocks(format, w, hh, src)?,
+            Some(_) => decode_level(bytes, format, w, hh, src)?,
             None => fnv_dds::to_rgba8(format, src)?,
         };
         let id = self.load_rgba(gl, path, w, hh, &rgba)?;
@@ -492,6 +492,9 @@ impl TextureCache {
     unsafe fn set_sampling(gl: &glow::Context, mipmapped: bool) {
         let min = if mipmapped { glow::LINEAR_MIPMAP_LINEAR } else { glow::LINEAR };
         gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, min as i32);
+        if mipmapped && gl.supported_extensions().contains("GL_EXT_texture_filter_anisotropic") {
+            gl.tex_parameter_f32(glow::TEXTURE_2D, 0x84FE, 2.0);
+        }
         gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
         gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::REPEAT as i32);
         gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::REPEAT as i32);
@@ -512,6 +515,12 @@ impl TextureCache {
                 fnv_dds::Format::Dxt3 => Some((DXT3, gxm_tex::GXM_UBC2_ABGR)),
                 fnv_dds::Format::Dxt5 => Some((DXT5, gxm_tex::GXM_UBC3_ABGR)),
                 _ => None,
+            };
+            let formats = match (formats, etc2_kind(bytes)) {
+                (Some((_, g)), 1) => Some((0x9274, g)), // RGB8
+                (Some((_, g)), 2) => Some((0x9276, g)), // RGB8, one-bit alpha
+                (Some((_, g)), 3) => Some((0x9278, g)), // RGBA8
+                (f, _) => f,
             };
             let mut mipmapped = false;
             let mut uploaded_bytes = 0usize;
@@ -645,6 +654,18 @@ mod tests {
     }
 }
 
+/// The ETC2 kind `etcconv` marked the file with; 0 for a DXT one.
+fn etc2_kind(dds: &[u8]) -> u8 {
+    if dds.get(32..36) == Some(b"ETC2") { dds[36] } else { 0 }
+}
+
+fn decode_level(dds: &[u8], format: fnv_dds::Format, w: u32, h: u32, src: &[u8]) -> Option<Vec<u8>> {
+    match etc2_kind(dds) {
+        0 => fnv_dds::decode_blocks(format, w, h, src),
+        k => Some(crate::etc2_decode::decode_level(k, w, h, src)),
+    }
+}
+
 /// A DDS's top level decoded to RGBA (width, height, texels, top row first); None when it
 /// cannot be read.
 pub fn decode_dds_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
@@ -653,7 +674,7 @@ pub fn decode_dds_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let (w, hh) = h.level_dims(0);
     let src = bytes.get(h.data_offset()..h.data_offset() + format.level_size(w, hh))?;
     let rgba = match format.block_bytes() {
-        Some(_) => fnv_dds::decode_blocks(format, w, hh, src)?,
+        Some(_) => decode_level(bytes, format, w, hh, src)?,
         None => fnv_dds::to_rgba8(format, src)?,
     };
     Some((w, hh, rgba))

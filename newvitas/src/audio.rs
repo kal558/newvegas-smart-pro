@@ -41,7 +41,7 @@ const MODE_STEREO: i32 = 1;
 const PRIORITY: i32 = 64;
 
 pub fn start(mixer: nvv_audio::Shared) {
-    let spawned = std::thread::Builder::new().name("nv_audio".into()).stack_size(256 * 1024).spawn(move || {
+    let spawned = std::thread::Builder::new().name("nv_audio".into()).stack_size(4 * (256 * 1024)).spawn(move || {
         crate::cpu::pin_current_thread(2);
         unsafe {
             sys::sceKernelChangeThreadPriority(0, PRIORITY);

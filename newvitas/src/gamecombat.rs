@@ -76,7 +76,7 @@ pub struct Seen {
 /// Reads `combat/` under the cooked folder on a thread of its own.
 pub fn start_loading(cooked: &Path) {
     let dir = cooked.join("combat");
-    let _ = std::thread::Builder::new().name("nv_combat".into()).stack_size(512 * 1024).spawn(move || {
+    let _ = std::thread::Builder::new().name("nv_combat".into()).stack_size(4 * (512 * 1024)).spawn(move || {
         crate::cpu::pin_current_thread(1);
         let t = crate::now_us();
         let d = CombatData::load(&dir);

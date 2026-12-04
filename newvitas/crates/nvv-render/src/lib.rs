@@ -18,6 +18,8 @@ pub mod thirdperson;
 pub mod ui;
 pub mod blastfx;
 pub mod texture;
+#[allow(dead_code)]
+mod etc2_decode;
 
 use glam::{Mat4, Vec3};
 use glow::HasContext;
@@ -665,7 +667,11 @@ pub(crate) unsafe fn compile(gl: &glow::Context, program: glow::Program, prelude
     let compile_stage = |kind: u32, src: &str| -> Result<glow::Shader, String> {
         let s = gl.create_shader(kind)?;
         let fs_precision = if vita && kind == glow::FRAGMENT_SHADER { "precision mediump float;\n" } else { "" };
-        gl.shader_source(s, &format!("{prelude}{defines}{fs_precision}{src}"));
+        let mut text = format!("{prelude}{defines}{fs_precision}{src}");
+        if vita && cfg!(not(target_os = "vita")) && std::env::var("NVV_PRECISION").as_deref() != Ok("medium") {
+            text = text.replace("mediump", "highp").replace("lowp", "highp");
+        }
+        gl.shader_source(s, &text);
         gl.compile_shader(s);
         if !gl.get_shader_compile_status(s) {
             let log = gl.get_shader_info_log(s);

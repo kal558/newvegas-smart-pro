@@ -21,7 +21,7 @@ fn shader_compiler_present() -> bool {
 }
 
 pub fn init() -> Option<Gfx> {
-    if !shader_compiler_present() {
+    if cfg!(target_os = "vita") && !shader_compiler_present() {
         crate::error!("libshacccg.suprx not found in ur0:data/: vitaGL cannot compile shaders. Install it with ShaRKBR33D.");
     }
     // vitaGL's garbage collector runs on core 2, away from the main thread.

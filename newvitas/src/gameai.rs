@@ -342,7 +342,7 @@ impl GameAi {
             let pieces = self.pieces.clone();
             let request = NavRequest { area, route: route.clone() };
             let worker_request = request.clone();
-            let spawned = std::thread::Builder::new().name("nv_navarea".into()).stack_size(512 * 1024).spawn(move || {
+            let spawned = std::thread::Builder::new().name("nv_navarea".into()).stack_size(4 * (512 * 1024)).spawn(move || {
                 let t = crate::now_us();
                 let (nav, n) = pieces.assemble(&worker_request);
                 let _ = tx.send((nav, n, (crate::now_us() - t) as f32 / 1000.0));

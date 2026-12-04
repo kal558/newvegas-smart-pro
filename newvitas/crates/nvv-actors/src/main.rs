@@ -48,7 +48,7 @@ mod weatherfx;
 
 const WORLD: u32 = 0x000D_A726;
 const FPS: f32 = 15.0;
-const SKIP_MIPS: u32 = 2;
+const SKIP_MIPS: u32 = 1;
 
 /// A rotation matrix (row-major) as a unit quaternion (w, x, y, z).
 pub(crate) fn quat(m: &[f32; 9]) -> [f32; 4] {

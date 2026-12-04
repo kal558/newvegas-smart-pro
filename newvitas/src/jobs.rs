@@ -13,7 +13,7 @@ pub fn init(use_core3: bool) -> usize {
     let workers = if use_core3 { 3 } else { 2 };
     let built = rayon::ThreadPoolBuilder::new()
         .num_threads(workers)
-        .stack_size(1024 * 1024)
+        .stack_size(4 * (1024 * 1024))
         .thread_name(|i| format!("nv_worker{}", i + 1))
         .start_handler(|i| {
             let core = i + 1;

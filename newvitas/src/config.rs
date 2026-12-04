@@ -45,7 +45,7 @@ pub const GL_RAM_POOL: u32 = 40 * MIB;
 pub const KERNEL_USER_RESERVE: u32 = 6 * MIB;
 /// Cap for streamed world/actor textures in `TextureCache` before LRU eviction of unused slots.
 /// Set to 38 MiB so textures + world/LOD/actor VBOs (~38 MiB) + FBO/display stay inside Vita's 95 MiB CDRAM pool.
-pub const TEXTURE_BUDGET_BYTES: usize = 38 * MIB as usize;
+pub const TEXTURE_BUDGET_BYTES: usize = 64 * MIB as usize;
 pub const ARENA_MARGIN: u32 = 24 * MIB;
 pub const CDRAM_MARGIN: u32 = MIB;
 pub const PHYCONT_MARGIN: u32 = MIB;
@@ -64,16 +64,16 @@ pub const BOOT_SELFTESTS: bool = false;
 pub const EXPECTED_ARM_MHZ: i32 = 500;
 pub const EXPECTED_GPU_MHZ: i32 = 222;
 
-pub const DATA_DIR: &str = "ux0:data/newvitas";
-pub const LOG_FILE: &str = "ux0:data/newvitas/log.txt";
+pub const DATA_DIR: &str = "data";
+pub const LOG_FILE: &str = "data/log.txt";
 /// Where the user's own game files go on the memory card.
-pub const GAME_DATA_DIR: &str = "ux0:data/newvitas/Data";
+pub const GAME_DATA_DIR: &str = "data/Data";
 /// The ESM store's saved index (rebuilt when a plugin's size or date changes).
-pub const ESM_INDEX_FILE: &str = "ux0:data/newvitas/cache/esm-index.bin";
+pub const ESM_INDEX_FILE: &str = "data/cache/esm-index.bin";
 /// Bytes of decompressed records the ESM store keeps between reads (LRU).
 pub const RECORD_CACHE: usize = 8 * MIB as usize;
 /// NVForever's NIF block layouts, shipped inside the VPK.
-pub const NIF_SCHEMA_DIR: &str = "app0:schemas/nif";
+pub const NIF_SCHEMA_DIR: &str = "schemas/nif";
 /// Cells loaded around the start: 1 = 3x3 (5x5 is ~1,800 draws a frame on the PC preview).
 pub const SCENE_RADIUS: i32 = 1;
 /// Largest mip levels dropped from every texture (each level saves 3/4 of the VRAM).
@@ -87,16 +87,16 @@ pub const LOD_RADIUS: i32 = 2;
 pub const LOD_UPLOAD_BUDGET_MS: f32 = 2.0;
 /// Cooked cells and textures from `nvv-cook` (copy the PC's `cooked` folder here): the plain
 /// game's. A mod profile has a whole cook of its own (see [`cooked_dir`]).
-pub const BASE_COOKED_DIR: &str = "ux0:data/newvitas/cooked";
+pub const BASE_COOKED_DIR: &str = "data/cooked";
 /// The mod profiles: `profiles/<name>/cooked` each (`nvv-cooker --profile <name> --mods ...`),
 /// and the saves played with it in `profiles/<name>/saves`.
-pub const PROFILES_DIR: &str = "ux0:data/newvitas/profiles";
+pub const PROFILES_DIR: &str = "data/profiles";
 /// The original game's saves (`.fos`, with their `.nvse` co-saves) put here from the PC are
 /// offered by the main menu's IMPORT; they are only read.
-pub const IMPORT_DIR: &str = "ux0:data/newvitas/import";
+pub const IMPORT_DIR: &str = "data/import";
 /// The profile played: its name on the first line; none (or a profile no longer on the card)
 /// is the plain game.
-pub const PROFILE_FILE: &str = "ux0:data/newvitas/profile.txt";
+pub const PROFILE_FILE: &str = "data/profile.txt";
 
 static ACTIVE_PROFILE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
 

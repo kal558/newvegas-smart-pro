@@ -1,0 +1,27 @@
+[package]
+name = "etcconv"
+version = "0.1.0"
+edition = "2021"
+description = "Converts DXT1/3/5 DDS textures (and texture packs) to ETC2, in place, same sizes"
+
+[lib]
+name = "etcconv"
+path = "src/lib.rs"
+
+[[bin]]
+name = "etcconv"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+
+[profile.test]
+opt-level = 2
+
+[workspace]

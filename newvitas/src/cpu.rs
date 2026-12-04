@@ -50,7 +50,7 @@ pub fn report_clocks() {
 pub fn probe_core3() -> bool {
     let result = std::thread::Builder::new()
         .name("nv_core3_probe".into())
-        .stack_size(64 * 1024)
+        .stack_size(4 * (64 * 1024))
         .spawn(|| {
             if !pin_current_thread(3) {
                 return Err("affinity refused");

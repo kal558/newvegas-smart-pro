@@ -167,7 +167,7 @@ impl Ui {
         // quads took 40-90 ms a frame there for as long as a modifier asked (a frag
         // grenade's blur dropped the game to 11 FPS for seconds; device log 2026-12-02).
         // The modifier's tint and brightness still apply.
-        if cfg!(target_os = "vita") {
+        if cfg!(not(windows)) {
             self.screen_fx = None;
             return;
         }

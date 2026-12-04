@@ -51,6 +51,8 @@ mod jobs;
 #[macro_use]
 mod log;
 mod mem;
+#[cfg(not(target_os = "vita"))]
+mod port;
 mod sys;
 mod world;
 
@@ -227,7 +229,7 @@ fn main() {
         unsafe { sys::sceCtrlPeekBufferPositive(0, &mut pad, 1) };
         // Settings > Controls > DualShock 4 Controller: the external pads too, and the
         // buttons the Vita lacks (`input::Ds4`).
-        let ds4_on = world.as_ref().is_some_and(|w| w.ds4_on());
+        let ds4_on = cfg!(not(target_os = "vita")) || world.as_ref().is_some_and(|w| w.ds4_on());
         let extra = ds4.read(&mut pad, ds4_on);
         if pad.buttons & sys::SCE_CTRL_INTERCEPTED != 0 {
             pad.buttons = 0;

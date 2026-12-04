@@ -349,7 +349,7 @@ pub fn draw(ui: &mut Ui, c: &mut Chargen, stat: &Option<(Option<usize>, String)>
             ui.rect(260.0, 92.0, 440.0, 44.0, [0.0, 0.0, 0.0, 0.6]);
             ui.rect(260.0, 134.0, 440.0, 2.0, AMBER);
             ui.text(1, 480.0, 98.0, 1.1, AMBER, Align::Center, &format!("{text}_"));
-            let hint = c.notice.clone().map_or("(R) The Vita's keyboard".to_string(), |n| format!("{n}   (X) DONE   (R) Type again"));
+            let hint = c.notice.clone().map_or("Choose a name".to_string(), |n| format!("{n}   (X) DONE   (R) Type again"));
             ui.text(3, 480.0, 140.0, 0.8, AMBER, Align::Center, &hint);
             for (r, keys) in KEYS.iter().enumerate() {
                 for (k, ch) in keys.chars().enumerate() {

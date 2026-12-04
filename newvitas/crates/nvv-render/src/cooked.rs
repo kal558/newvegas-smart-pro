@@ -304,7 +304,7 @@ fn read_path(dir: &Path, path: &Path, grid: (i32, i32), known: Option<&Mutex<Has
             let mut here = Vec::new();
             let mut handles = Vec::new();
             for c in names.chunks(per) {
-                match std::thread::Builder::new().name("nv_texread".into()).stack_size(READER_STACK).spawn_scoped(s, move || read(c)) {
+                match std::thread::Builder::new().name("nv_texread".into()).stack_size(4 * (READER_STACK)).spawn_scoped(s, move || read(c)) {
                     Ok(h) => handles.push(h),
                     Err(_) => here.extend(read(c)),
                 }

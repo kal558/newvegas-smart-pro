@@ -95,7 +95,7 @@ impl GameLayer {
             return off("no cooked/game.snap".into());
         };
         let (tx, rx) = channel();
-        let spawned = std::thread::Builder::new().name("nv_gamelayer".into()).stack_size(1024 * 1024).spawn(move || {
+        let spawned = std::thread::Builder::new().name("nv_gamelayer".into()).stack_size(4 * (1024 * 1024)).spawn(move || {
             // On a core of its own: left where the kernel put it, it shared core 0 with the boot
             // and each took as long as both together (device log 2026-11-30 18:40: 45 s for 13.5).
             if !crate::cpu::pin_current_thread(3) {
@@ -235,7 +235,7 @@ impl GameLayer {
         let GameLayer::Running(g, ..) = self else { return };
         let snap = g.snapshot();
         let (path, tmp) = (path.to_path_buf(), path.with_extension("tmp"));
-        let _ = std::thread::Builder::new().name("nv_gamesave".into()).stack_size(256 * 1024).spawn(move || {
+        let _ = std::thread::Builder::new().name("nv_gamesave".into()).stack_size(4 * (256 * 1024)).spawn(move || {
             let t = crate::now_us();
             let ok = serde_json::to_vec(&snap).ok().and_then(|b| std::fs::write(&tmp, &b).ok().map(|_| b.len())).and_then(|n| std::fs::rename(&tmp, &path).ok().map(|_| n));
             match ok {

@@ -112,7 +112,7 @@ impl Intro {
             let (sh, tx) = (shared.clone(), tx.clone());
             let t = std::thread::Builder::new()
                 .name(format!("nv_film{k}"))
-                .stack_size(512 * 1024)
+                .stack_size(4 * (512 * 1024))
                 .spawn(move || {
                     // Off the main thread's core (a thread left alone shares core 0 with it).
                     if !crate::cpu::pin_current_thread(if k == 0 { 1 } else { 3 }) {

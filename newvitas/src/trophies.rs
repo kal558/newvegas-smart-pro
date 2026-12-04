@@ -137,7 +137,7 @@ mod vita {
             }
         };
         let (tx, rx) = mpsc::channel();
-        let worker = std::thread::Builder::new().name("nv_trophy".into()).stack_size(256 * 1024).spawn(move || {
+        let worker = std::thread::Builder::new().name("nv_trophy".into()).stack_size(4 * (256 * 1024)).spawn(move || {
             if let Err(error) = run(service, rx) {
                 crate::warn!("Vita trophies unavailable: {error}");
             }
