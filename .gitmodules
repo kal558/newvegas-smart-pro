@@ -1,0 +1,3 @@
+[submodule "nvforever"]
+	path = nvforever
+	url = https://github.com/elpepi21/NVForever.git
