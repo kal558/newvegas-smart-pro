@@ -3,3 +3,4 @@
 *.bat text eol=crlf
 *.jpg binary
 *.rgb binary
+port/newvegas/*.txt text eol=lf
