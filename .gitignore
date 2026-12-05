@@ -1,22 +1,7 @@
-# builds
-target/
-target-arm/
-/port/newvegas/newvegas
-/dist/
+# Mac files
+.DS_Store
+._*
 
-# Never the game: nothing made from it belongs here
-cooked/
-/port/newvegas/data/
-saves/
-samples/
-*.esm
-*.esp
-*.bsa
-*.fos
-*.nvse
-*.snap
-*.dds
-*.log
-log*.txt
-__pycache__/
-*.pyc
+# Special file, ignore it. :)
+.github_check
+.hash_cache

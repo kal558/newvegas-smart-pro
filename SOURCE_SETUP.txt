@@ -1,0 +1,14 @@
+# Place Release Organisation / Username, for example: "PortsMaster"
+RELEASE_ORG="kal558"
+
+# Place Repository here, for example: "PortMaster-Source"
+RELEASE_REPO="newvegas-smart-pro"
+
+# The name for the repo, for example: "PortMaster Example Source"
+REPO_NAME="Fallout: New Vegas for PortMaster"
+
+# A 2-4 letter prefix for storing auxillary port files (screenshots currently)
+# For example "xmpl"
+REPO_PREFIX="fnv"
+
+SPLIT_IMAGES="Y"

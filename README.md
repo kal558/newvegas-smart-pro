@@ -1,76 +1,29 @@
-# Fallout: New Vegas on the TrimUI Smart Pro
+## Fallout: New Vegas for PortMaster
 
-*New Vegas* running natively on a TrimUI Smart Pro (Allwinner A133P, PowerVR GE8300, 1 GB RAM) with [Knulli](https://knulli.org/). No emulation and no streaming: it is a port of [New Vitas](https://github.com/elpepi21/NVForever/tree/newvitas-source), the open-source PS Vita engine.
+*Fallout: New Vegas* running natively on Linux handhelds through [PortMaster](https://portmaster.games/). It uses [New Vitas](https://github.com/elpepi21/NVForever/tree/newvitas-source), an open-source clean-room engine, so there's no emulation or streaming.
 
-It holds 30 FPS for nearly all of the time on the device it was made on. The only dips seen were short loading pauses.
+It was made on a TrimUI Smart Pro (1 GB RAM, Knulli), where it holds 30 FPS nearly all of the time. Other handhelds are untested.
 
-**You need your own copy of the game** (Steam, GOG or Epic, on a Windows PC). There are no game files here, and please don't share the ones you convert.
+**You need your own copy of the game**, on a Windows PC. There are no game files here, and please don't share the ones you convert.
 
 ## Install
 
-1. Download the zip from [Releases](../../releases) and unpack it somewhere with about 25 GB free, outside the game's folder.
-2. Run **Convert my game.bat**. It finds the game, reads it and makes the port's files. It took about 35 minutes on a Ryzen 5 7500F.
-3. Copy everything inside the `port` folder to `roms/ports` on the card.
-4. On the handheld, update the games list and start **Fallout New Vegas** from Ports. PortMaster needs to be installed.
+1. Download `newvegas.zip` from the [latest release](../../releases/latest). Put it in PortMaster's `autoinstall` folder and open PortMaster, or unpack it into `roms/ports`.
+2. On the PC, download `newvegas-converter.zip` from the [converter release](../../releases/tag/converter) and unpack it somewhere with about 25 GB free, outside the game's folder.
+3. Run **Convert my game.bat**. It finds the game and only reads it. It took about 35 minutes on a Ryzen 5 7500F.
+4. Copy the `gamedata` folder it makes into `ports/newvegas` on the card. It's about 8 GB.
+5. Start **Fallout New Vegas** from Ports.
 
-Already installed v1.0 or v1.1? Unpack the release's small update zip into `roms/ports`, replacing the `newvegas` program. Nothing needs converting again, and your saves stay.
+Already playing an older version? Install the new zip over it and keep your saves. If your converted files are in `newvegas/data/cooked`, move them into `newvegas/gamedata`. Nothing needs converting again.
 
-## Controls
+The controls are in the [port's readme](ports/newvegas/README.md).
 
-| | |
-|---|---|
-| Left / right stick | Move / look |
-| R2 / L2 | Fire / aim |
-| L1 or D-pad down | Crouch |
-| R1 | V.A.T.S. |
-| A | Use, talk, open |
-| B | Pip-Boy (hold for the light) |
-| X | Reload (hold to put the gun away) |
-| Y | Jump |
-| D-pad up / left / right | Quick wheel / change ammo / stimpak |
-| Start | Menu |
+## This repository
 
-## Settings
+It's laid out like [PortMaster's own](https://github.com/PortsMaster/PortMaster-New): the unzipped port is in `ports/newvegas`, and releases are built with PortMaster's tools in `tools`.
 
-Edit `newvegas/settings.txt` on the card:
+The engine and converter source is on the [source branch](../../tree/source).
 
-| Setting | What it does |
-|---|---|
-| `NVV_SCALE=1` | 960x544. `0.75` is faster; `1.34` is the screen's own 1280x720 (untested) |
-| `NVV_VSYNC=0` | `1` waits for the screen (untested) |
-| `NVV_FPS=30` | The frame limit; `0` for none |
-| `NVV_PRECISION=medium` | Lower-precision shaders: faster, perhaps rougher lighting |
-| `NVV_SWAP_AB=1` | Swaps A with B and X with Y |
+## Licence
 
-**New Vegas Speed Test** in Ports plays by itself for about four minutes and writes `newvegas/speedtest.txt`.
-
-## Known gaps
-
-- The intro film doesn't play.
-- Only tested on one Smart Pro with Knulli Scarab. Other handhelds might work. Screens that aren't 16:9 should get black bars (untested).
-
-## What's different from New Vitas
-
-- The Vita's system calls are replaced by SDL2 and OpenGL ES 3 (`newvitas/src/port.rs`).
-- Textures are converted to ETC2, which this chip can read (`etcconv/`), at twice the Vita version's resolution.
-- Characters and weapons take light from nearby lamps indoors, and outdoor shadows are softer.
-- Controls, look speed and memory limits suit the Smart Pro.
-
-The original readme is in [README-vita.md](README-vita.md).
-
-## Build it yourself
-
-```bash
-git clone --recurse-submodules <this repository>
-bash build/build-arm.sh
-```
-
-That's the Smart Pro program, built on Windows with Git Bash, [Rust](https://rustup.rs), [Zig](https://ziglang.org) and Python. The converter tools come from `newvitas/package-cooker.ps1`, and `etcconv` is a plain `cargo build --release`.
-
-## Credits and licence
-
-- [New Vitas](https://github.com/elpepi21/NVForever/tree/newvitas-source), the Vita engine this is built on.
-- [NVForever](https://github.com/LootJunkieAzza/NVForever), the clean-room game logic underneath it.
-- [PortMaster](https://portmaster.games), whose launcher tools it uses.
-
-GPL-3.0-or-later, like New Vitas: see [LICENSE](LICENSE). Not affiliated with or endorsed by Bethesda, ZeniMax, Microsoft, Obsidian or TrimUI.
+GPL-3.0-or-later, like New Vitas. PortMaster's tools in `tools` are MIT. Not affiliated with or endorsed by Bethesda, ZeniMax, Microsoft, Obsidian or TrimUI.

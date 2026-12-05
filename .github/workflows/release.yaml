@@ -1,0 +1,33 @@
+name: PortMaster Release
+
+on:
+  # We only run manually
+  workflow_dispatch:
+
+concurrency:
+  group: release # only 1 release at a time
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get release name for artifacts
+        run: echo "DATE=$(date +'%Y-%m-%d_%H%M')" >> "$GITHUB_ENV"
+
+      - name: Generate Port Files.
+        run: |
+          touch .github_check
+          # keeps the date the port was first added
+          gh release download --dir releases -p ports_status.json || true
+          python3 tools/build_release.py "$DATE"
+
+      - name: Publish Release
+        run: gh release create "$DATE" releases/*.zip releases/*.json --target "$GITHUB_SHA" --title "$DATE" --notes "" --latest
