@@ -31,7 +31,7 @@ You need Fallout: New Vegas from Steam. Convert it on a Windows PC with the step
 On Windows, in Git Bash, with Rust, Zig and Python on the PATH:
 
 ```bash
-git clone --recurse-submodules --branch v1.2 https://github.com/kal558/newvegas-smart-pro.git
+git clone --recurse-submodules --branch source https://github.com/kal558/newvegas-smart-pro.git
 cd newvegas-smart-pro
 rustup target add aarch64-unknown-linux-gnu
 bash build/build-arm.sh

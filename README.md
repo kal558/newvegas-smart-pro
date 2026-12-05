@@ -1,3 +1,5 @@
+> This branch is the engine and converter source. The port itself, in PortMaster's layout, is on [main](../../tree/main).
+
 # Fallout: New Vegas on the TrimUI Smart Pro
 
 *New Vegas* running natively on a TrimUI Smart Pro (Allwinner A133P, PowerVR GE8300, 1 GB RAM) with [Knulli](https://knulli.org/). No emulation and no streaming: it is a port of [New Vitas](https://github.com/elpepi21/NVForever/tree/newvitas-source), the open-source PS Vita engine.
@@ -8,12 +10,7 @@ It holds 30 FPS for nearly all of the time on the device it was made on. The onl
 
 ## Install
 
-1. Download the zip from [Releases](../../releases) and unpack it somewhere with about 25 GB free, outside the game's folder.
-2. Run **Convert my game.bat**. It finds the game, reads it and makes the port's files. It took about 35 minutes on a Ryzen 5 7500F.
-3. Copy everything inside the `port` folder to `roms/ports` on the card.
-4. On the handheld, update the games list and start **Fallout New Vegas** from Ports. PortMaster needs to be installed.
-
-Already installed v1.0 or v1.1? Unpack the release's small update zip into `roms/ports`, replacing the `newvegas` program. Nothing needs converting again, and your saves stay.
+The steps are in the [main branch's readme](../../tree/main#install).
 
 ## Controls
 
@@ -42,8 +39,6 @@ Edit `newvegas/settings.txt` on the card:
 | `NVV_PRECISION=medium` | Lower-precision shaders: faster, perhaps rougher lighting |
 | `NVV_SWAP_AB=1` | Swaps A with B and X with Y |
 
-**New Vegas Speed Test** in Ports plays by itself for about four minutes and writes `newvegas/speedtest.txt`.
-
 ## Known gaps
 
 - The intro film doesn't play.
@@ -61,7 +56,7 @@ The original readme is in [README-vita.md](README-vita.md).
 ## Build it yourself
 
 ```bash
-git clone --recurse-submodules <this repository>
+git clone --recurse-submodules --branch source https://github.com/kal558/newvegas-smart-pro.git
 bash build/build-arm.sh
 ```
 
