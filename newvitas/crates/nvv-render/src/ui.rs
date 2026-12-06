@@ -524,7 +524,7 @@ impl Ui {
 /// mapping is `port.rs` (A cross, B circle, X square, Y triangle, triggers L and R).
 /// NVV_PS_HINTS=1 keeps the Vita's names.
 const XBOX_HINTS: [&str; 16] = [
-    "LEFT/RIGHT)", "Y)", "UP/DOWN)", "RS)", "SELECT)", "D-PAD)", "START)", "TOUCH)", "LS)", "LT/RT)", "X)", "Y)", "A)", "B)", "LT)", "RT)",
+    "LEFT/RIGHT)", "Y)", "UP/DOWN)", "RS)", "SELECT)", "D-PAD)", "START)", "RB)", "LS)", "LT/RT)", "X)", "Y)", "A)", "B)", "LT)", "RT)",
 ];
 
 fn pad_words(text: &str) -> std::borrow::Cow<'_, str> {

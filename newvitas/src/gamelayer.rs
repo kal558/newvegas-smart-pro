@@ -139,6 +139,7 @@ impl GameLayer {
             }
             GameLayer::Running(g, sync, _) => {
                 crate::gamequestevents::frame(g, tick, loading, &mut sync.menu_answer);
+                test_console(g);
                 notices_from_events(g, sync);
                 sync.achievements.collect(&g.player.achievements, true, &mut sync.achievement_notices);
                 None
@@ -762,4 +763,31 @@ pub fn vita_controls(text: &str) -> String {
     }
     out.push_str(rest);
     out.replace("The mouse turns you", "The right stick turns you")
+}
+
+/// For tests on the PC: `NVV_RUN="600:player.moveto X|player.additem Y 1;900:..."` runs console
+/// lines on the running game's nth frame (counted from when the game runs), logged as `RUN`.
+fn test_console(g: &mut fnv_game::Game<'static>) {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static FRAME: AtomicU32 = AtomicU32::new(0);
+    static PLAN: std::sync::OnceLock<Vec<(u32, String)>> = std::sync::OnceLock::new();
+    let plan = PLAN.get_or_init(|| {
+        std::env::var("NVV_RUN").unwrap_or_default().split(';').filter_map(|p| {
+            let (at, lines) = p.split_once(':')?;
+            Some((at.trim().parse().ok()?, lines.to_string()))
+        }).collect()
+    });
+    if plan.is_empty() {
+        return;
+    }
+    let n = FRAME.fetch_add(1, Ordering::Relaxed);
+    for (_, lines) in plan.iter().filter(|(at, _)| *at == n) {
+        for line in lines.split('|').map(str::trim).filter(|l| !l.is_empty()) {
+            let ctx = fnv_game::game::RunCtx { self_ref: Some(fnv_sim::FormId::PLAYER_REF), action_ref: None, quest: None };
+            match g.run_source(line, ctx) {
+                Ok(v) => crate::info!("RUN {line}: {v:?}"),
+                Err(e) => crate::warn!("RUN {line}: {e}"),
+            }
+        }
+    }
 }

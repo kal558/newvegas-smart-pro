@@ -1305,6 +1305,9 @@ pub fn load() -> Option<World> {
     let ground = scene.height_at(cx, cy).unwrap_or(8400.0);
     let light = Lighting { fog_near: config::FOG_NEAR, fog_far: config::FOG_FAR, ..Lighting::default() };
     let settings = nvv_game::settings::Settings::load(&Path::new(config::DATA_DIR).join("settings.txt"));
+    // The main menu is drawn before the first game frame: in the HUD's colour already
+    // (Fallout 3's green; it was New Vegas's amber there, QA 2026-12-06).
+    nvv_render::ui::set_hud_color(settings.hud_rgb());
     let mixer = nvv_audio::Mixer::shared();
     settings.apply_audio(&mut mixer.lock().unwrap_or_else(|p| p.into_inner()));
     crate::audio::start(mixer.clone());
@@ -2182,6 +2185,7 @@ impl World {
         self.hud_check -= dt;
         if self.hud_check <= 0.0 {
             self.hud_check = 1.0;
+            self.follow_script_equip();
             self.sync_gun_if_needed();
             let id = self.gun.def.id;
             self.hud_condition = if self.game.running() { self.game.player_weapon_condition(id).or_else(|| self.game.weapon_condition(id)) } else { None };
@@ -9131,8 +9135,9 @@ impl World {
                 None => Vec::new(),
             };
             for t in died {
-                crate::info!("V.A.T.S.: target {t} died, its queued attacks dropped");
-                self.vats.target_died(t);
+                if self.vats.target_died(t) {
+                    crate::info!("V.A.T.S.: target {t} died, its queued attacks dropped");
+                }
             }
             if self.vats.overdue(dt) {
                 self.vats_melee = None;
@@ -13532,7 +13537,9 @@ impl World {
         let _ = target;
         // No text on the player's death: the original shows none (the user, 2026-12-02).
         let _ = stimpaks;
-        if let (None, Some((take, name))) = (&npc_name, item_prompt) {
+        // V.A.T.S. has its own labels: no Take / Search / Talk over them (QA 2026-12-06).
+        if self.vats.mode != nvv_game::vats::Mode::Off {
+        } else if let (None, Some((take, name))) = (&npc_name, item_prompt) {
             let col = if take && item_owned { nvv_game::hud::HUD_ALT } else { AMBER };
             if take {
                 let verb = if item_owned { "Steal".to_string() } else { ui.string("sTargetTypeTake").to_string() };
@@ -14860,6 +14867,35 @@ impl World {
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => self.pending_equip = Some((id, rx, since)),
             Err(std::sync::mpsc::TryRecvError::Disconnected) => self.equip_now(id),
+        }
+    }
+
+    /// A script equipped a weapon on the player (EquipItem: Fallout 3's Tranquility Lane hands
+    /// over a rolling pin, a quest a new gun): the hands take it, as the Pip-Boy's Equip does.
+    /// Looked at once a second, and only when the game's list changed; nothing while the
+    /// hands change already (the game then still has the old one).
+    fn follow_script_equip(&mut self) {
+        static SEEN: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+        if !self.game.running() || self.pending_equip.is_some() || self.gun.changing() || self.vats.mode != nvv_game::vats::Mode::Off {
+            return;
+        }
+        let now = self.game.player_equipped();
+        let Ok(mut seen) = SEEN.lock() else { return };
+        if *seen == now {
+            return;
+        }
+        let new: Vec<u32> = now.iter().copied().filter(|id| !seen.contains(id)).collect();
+        *seen = now.clone();
+        drop(seen);
+        if now.contains(&self.gun.def.id) {
+            return;
+        }
+        let dir = Path::new(config::cooked_dir());
+        // The one just equipped first, else any weapon the game has on the player.
+        if let Some(&id) = new.iter().chain(now.iter().filter(|id| !new.contains(id))).find(|&&id| nvv_game::weapon::WeaponDef::load_id(dir, id).is_some()) {
+            crate::info!("Weapon: a script equipped {id:08X} on the player: in hand");
+            self.refresh_carried();
+            self.equip(id);
         }
     }
 

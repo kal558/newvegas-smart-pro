@@ -215,6 +215,12 @@ impl GameLayer {
         }
     }
 
+    /// Everything the player wears or holds (form ids), as the game has it.
+    pub fn player_equipped(&self) -> Vec<u32> {
+        let GameLayer::Running(g, ..) = self else { return Vec::new() };
+        g.world.peek(FormId::PLAYER_REF).and_then(|s| s.inventory.as_ref()).map_or(Vec::new(), |i| i.equipped_iter().map(|f| f.0).collect())
+    }
+
     /// Whether the player wears or holds an item.
     pub fn is_equipped(&self, id: u32) -> bool {
         let GameLayer::Running(g, ..) = self else { return false };
