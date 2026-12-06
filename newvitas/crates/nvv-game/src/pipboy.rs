@@ -1005,7 +1005,7 @@ impl PipBoy {
         let (w, h) = CANVAS;
         match self.art.background {
             Some(t) => ui.image(t, 0.0, 0.0, w, h, [0.0, 0.0, 1.0, 1.0], [AMBER[0], AMBER[1], AMBER[2], 0.35]),
-            None => ui.rect(0.0, 0.0, w, h, [0.05, 0.035, 0.01, 1.0]),
+            None => ui.rect(0.0, 0.0, w, h, [AMBER[0] * 0.05, AMBER[1] * 0.05, AMBER[2] * 0.05, 1.0]),
         }
         self.headline(ui, st);
         match self.page() {
@@ -1219,7 +1219,7 @@ impl PipBoy {
             let cx = x0 + step * (k as f32 + 0.5);
             let tw = ui.measure(3, TAB, n) + 16.0;
             if k == shown {
-                ui.rect(cx - tw * 0.5, y, tw, 40.0, [0.05, 0.03, 0.0, 1.0]);
+                ui.rect(cx - tw * 0.5, y, tw, 40.0, [AMBER[0] * 0.05, AMBER[1] * 0.05, AMBER[2] * 0.05, 1.0]);
                 for (rx, ry, rw, rh) in [(cx - tw * 0.5, y, tw, 3.0), (cx - tw * 0.5, y + 37.0, tw, 3.0), (cx - tw * 0.5, y, 3.0, 40.0), (cx + tw * 0.5 - 3.0, y, 3.0, 40.0)] {
                     ui.rect(rx, ry, rw, rh, AMBER);
                 }

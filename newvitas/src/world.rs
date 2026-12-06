@@ -4496,6 +4496,12 @@ impl World {
     /// turned and tilted by the right stick or a drag, lit by a warm key above and to the
     /// left and a cool fill to the right.
     fn draw_race_preview(&mut self, dt: f32) {
+        if std::env::var_os("NVV_AI_LOG").is_some() {
+            static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !ONCE.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                crate::info!("Reflectron preview: body {}", if self.player_body.is_some() { "present" } else { "MISSING" });
+            }
+        }
         let Some(b) = self.player_body.as_mut() else { return };
         use nvv_render::thirdperson::{Arms, Legs};
         let yaw = std::f32::consts::FRAC_PI_2 + self.preview_turn;
@@ -4517,7 +4523,14 @@ impl World {
         let light = nvv_render::Lighting { sun_dir: key, sun_col: Vec3::new(0.95, 0.85, 0.7), ambient: Vec3::new(0.38, 0.42, 0.5), fog_near: 100000.0, fog_far: 200000.0, ..nvv_render::Lighting::default() };
         self.renderer.begin_overlay();
         let planes = [glam::Vec4::ZERO; 6];
+        // Standing, not in the scene's clip: Fallout 3 opens the Reflectron during the birth
+        // (CG00 stage 60), the player's body playing the baby's view (cg00playersection03),
+        // which posed it out of the picture: no face to make.
+        let idle = b.set_mut().idle_layer.remove(&0);
         b.draw(&mut self.renderer, &vp, &planes, eye, &light);
+        if let Some(idle) = idle {
+            b.set_mut().idle_layer.insert(0, idle);
+        }
         self.renderer.end();
     }
 
@@ -13232,7 +13245,7 @@ impl World {
                     if let (Some(g), true) = (rig.glow, rig.up()) {
                         let k = nvv_game::pipboy::TABS.iter().position(|t| t.0 == self.pipboy.tab).unwrap_or(0);
                         let (bx, by) = rig.layout.buttons[k];
-                        ui.image(g, bx - 30.0, by - 30.0, 60.0, 60.0, [0.0, 0.0, 1.0, 1.0], [1.0, 0.75, 0.4, 1.0]);
+                        ui.image(g, bx - 30.0, by - 30.0, 60.0, 60.0, [0.0, 0.0, 1.0, 1.0], nvv_render::ui::AMBER);
                         ui.draw(&mut self.renderer);
                     }
                 }
@@ -15445,8 +15458,18 @@ impl World {
         let rays_from = crate::now_us();
         let kept_sight = &self.sight_kept;
         self.detect_people[from_k..to].sort_by_key(|p| std::cmp::Reverse(kept_sight.get(&p.id).map_or(u32::MAX, |s| s.3)));
+        // No collision yet (a place still loading: the first frames of a new game): every
+        // ray would pass, and Officer Kendall's "There he is!" (CG04Security02Ambush) saw
+        // the player through the bedroom wall, its stage 12 keeping the wake-up's stage 3
+        // (Amata, and the controls) from coming. Unseen until the walls are in, and not
+        // kept, so the next round casts afresh.
+        let walls = self.collision.triangle_count() > 0;
         for k in from_k..to {
             let p = &mut self.detect_people[k];
+            if !walls {
+                p.clear = false;
+                continue;
+            }
             let from = Vec3::from(p.eyes);
             let kept = self.sight_kept.get(&p.id).copied();
             let still = kept.is_some_and(|(f, t, _, _)| f.distance(from) < 30.0 && t.distance(chest) < 30.0);

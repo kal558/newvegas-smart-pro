@@ -544,6 +544,13 @@ impl GameAi {
         } else {
             Vec::new()
         };
+        // New Vitas measures the player's detection (`GameLayer::detection_measure`), so
+        // an actor not yet measured has not seen the player: a force greet or a Say To
+        // line to the player waits for its first measure (`Game::greet_sight`). Before
+        // this, Officer Kendall's "There he is!" (CG04Security02Ambush) came through the
+        // wall in the first seconds of Escape!, before any detection round, and its
+        // stage 12 kept the wake-up's stage 3 (Amata, and the controls) from coming.
+        g.detection.measures_player = true;
         self.ai.update(g, &self.nav, dt);
         for (r, (feet, heading)) in &self.held {
             if let Some(a) = self.ai.agents.get_mut(&FormId(*r)) {
@@ -563,6 +570,13 @@ impl GameAi {
             }
             if g.furniture_use(id).map(|u| u.reference) != using {
                 g.set_furniture_use(id, using.map(|f| fnv_game::game::FurnitureUse { reference: f, marker_id: 0, state: 3 }));
+            }
+        }
+        let mut lines = lines;
+        // NVV_AI_LOG: every AI event (package steps, talks, ambushes) in the log.
+        if std::env::var_os("NVV_AI_LOG").is_some() {
+            for e in &self.ai.events {
+                lines.push(format!("AI: {} {:?}", g.data.name(e.actor), e.event));
             }
         }
         self.ai.events.clear();
