@@ -408,7 +408,7 @@ fn script(frame: u32) -> u32 {
                 "X" => 0x4000, "O" => 0x2000, "SQ" => 0x8000, "TRI" => 0x1000,
                 "UP" => 0x10, "RIGHT" => 0x20, "DOWN" => 0x40, "LEFT" => 0x80,
                 "L" => 0x100, "R" => 0x200, "START" => 8, "SELECT" => 1,
-                "L1" => 2, "FWD" => 1 << 30,
+                "L1" => 2, "R1" => 0x800, "FWD" => 1 << 30,
                 _ => return None,
             };
             Some((at.parse().ok()?, b))

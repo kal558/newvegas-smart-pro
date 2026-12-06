@@ -73,6 +73,7 @@ uniform sampler2D u_tex;
 uniform mediump float u_alpha_ref;
 uniform mediump float u_tex_alpha;
 uniform mediump vec3 u_ambient;
+uniform mediump float u_floor;
 uniform mediump vec3 u_sun_col;
 uniform mediump vec3 u_point_col;
 uniform lowp vec3 u_fog_col;
@@ -93,7 +94,9 @@ void main() {
 #endif
     // The point light is added after the vertex colour (baked interiors keep their light
     // there, dark where the Pip-Boy's is wanted).
-    mediump vec3 c = t.rgb * (v_col.rgb * (u_ambient + u_sun_col * v_light) + u_point_col * v_point);
+    // The least light a surface gets (interiors): the original's eye adaptation lifts its
+    // dark caves and vaults, where the baked light alone left whole walls black.
+    mediump vec3 c = t.rgb * max(v_col.rgb * (u_ambient + u_sun_col * v_light) + u_point_col * v_point, vec3(u_floor));
     mediump vec3 f = mix(c, u_fog_col, v_fog);
     mediump vec3 graded = vec3(dot(u_grade_r, f), dot(u_grade_g, f), dot(u_grade_b, f)) + u_grade_off;
     gl_FragColor = vec4(graded, a);
@@ -195,7 +198,14 @@ pub struct Lighting {
     /// A point light: position and radius (radius 0: none), its colour (the Pip-Boy's).
     pub point: [f32; 4],
     pub point_col: Vec3,
+    /// The least light any surface gets (0 outdoors; interiors [`INTERIOR_FLOOR`]).
+    pub floor: f32,
 }
+
+/// The least light an interior's surfaces get, in display values [design: the original's
+/// eye adaptation shows the walls of its darkest caves (Honest Hearts' Yao Guai Cave, Vault
+/// 101's corners), which the baked light alone drew black].
+pub const INTERIOR_FLOOR: f32 = 0.15;
 
 /// Sets a program's point light from `light`.
 pub(crate) unsafe fn set_point(gl: &glow::Context, point: &Option<glow::UniformLocation>, col: &Option<glow::UniformLocation>, light: &Lighting) {
@@ -219,6 +229,7 @@ impl Default for Lighting {
             grade: NO_GRADE,
             point: [0.0; 4],
             point_col: Vec3::ZERO,
+            floor: 0.0,
         }
     }
 }
@@ -236,6 +247,7 @@ struct Uniforms {
     alpha_ref: Option<glow::UniformLocation>,
     tex_alpha: Option<glow::UniformLocation>,
     ambient: Option<glow::UniformLocation>,
+    floor: Option<glow::UniformLocation>,
     sun_col: Option<glow::UniformLocation>,
     fog_col: Option<glow::UniformLocation>,
     grade: [Option<glow::UniformLocation>; 4],
@@ -391,6 +403,7 @@ impl Renderer {
                 gl.uniform_3_f32(u.sun_dir.as_ref(), light.sun_dir.x, light.sun_dir.y, light.sun_dir.z);
                 gl.uniform_3_f32(u.sun_col.as_ref(), light.sun_col.x, light.sun_col.y, light.sun_col.z);
                 gl.uniform_3_f32(u.ambient.as_ref(), light.ambient.x, light.ambient.y, light.ambient.z);
+                gl.uniform_1_f32(u.floor.as_ref(), light.floor);
                 gl.uniform_3_f32(u.fog_col.as_ref(), light.fog_col.x, light.fog_col.y, light.fog_col.z);
                 gl.uniform_1_f32(u.fog_near.as_ref(), light.fog_near);
                 gl.uniform_1_f32(u.fog_far.as_ref(), light.fog_far);
@@ -734,6 +747,7 @@ unsafe fn build_program(gl: &glow::Context, prelude: &str, vita: bool, defines: 
         alpha_ref: loc("u_alpha_ref"),
         tex_alpha: loc("u_tex_alpha"),
         ambient: loc("u_ambient"),
+        floor: loc("u_floor"),
         sun_col: loc("u_sun_col"),
         fog_col: loc("u_fog_col"),
         grade: grade_locations(gl, program),

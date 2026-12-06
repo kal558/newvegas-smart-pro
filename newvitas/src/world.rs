@@ -3047,7 +3047,9 @@ impl World {
             // Crouched, the view 40 units lower [design], eased.
             let goal = if self.sneaking { 40.0 } else { 0.0 };
             self.crouch += (goal - self.crouch) * (dt * 8.0).min(1.0);
-            self.eye = self.body.eye() - Vec3::Z * self.crouch;
+            // The view at the player's size: a baby's eyes 0.4 as high (SetScale).
+            let size = self.game.player_scale();
+            self.eye = self.body.pos + (self.body.eye() - self.body.pos - Vec3::Z * self.crouch) * size;
             if let Some((eye, dir)) = posture {
                 self.eye = eye;
                 // The opening's animated camera holds the view ("turn off the animated cam so

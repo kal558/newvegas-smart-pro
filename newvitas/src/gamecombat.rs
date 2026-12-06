@@ -791,6 +791,13 @@ impl GameLayer {
         level.map_or(0.0, |l| fnv_game::detection::Settings::read(g).firing_sound(&l))
     }
 
+    /// The player's size (SetScale; 1 as placed): Fallout 3's baby and toddler chapters
+    /// shrink the player (CG01 stage 0, `player.setscale .4`), and the view goes down with it.
+    pub fn player_scale(&self) -> f32 {
+        let GameLayer::Running(g, ..) = self else { return 1.0 };
+        g.world.peek(FormId::PLAYER_REF).and_then(|s| s.scale).filter(|s| *s > 0.05 && s.is_finite()).unwrap_or(1.0)
+    }
+
     /// How far the game's detection reaches (fSneakMaxDistance, outdoors times
     /// fSneakExteriorDistanceMult).
     pub fn detection_reach(&self, exterior: bool) -> f32 {

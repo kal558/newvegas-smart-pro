@@ -232,9 +232,9 @@ pub fn interior_light(i: &nvv_cooked::interiors::Interior) -> (Lighting, [f32; 4
     let grade = i.grade.map_or(crate::NO_GRADE, |g| g.affine());
     let light = if i.baked {
         let s = nvv_cooked::interiors::LIGHT_BAKE_SCALE;
-        Lighting { sun_dir: dir, sun_col: Vec3::ZERO, ambient: Vec3::splat(s), fog_col: fog, fog_near: near, fog_far: far, grade, ..Lighting::default() }
+        Lighting { sun_dir: dir, sun_col: Vec3::ZERO, ambient: Vec3::splat(s), fog_col: fog, fog_near: near, fog_far: far, grade, floor: crate::INTERIOR_FLOOR, ..Lighting::default() }
     } else {
-        Lighting { sun_dir: dir, sun_col: c(i.directional), ambient: c(i.ambient), fog_col: fog, fog_near: near, fog_far: far, grade, ..Lighting::default() }
+        Lighting { sun_dir: dir, sun_col: c(i.directional), ambient: c(i.ambient), fog_col: fog, fog_near: near, fog_far: far, grade, floor: crate::INTERIOR_FLOOR, ..Lighting::default() }
     };
     (light, [fog.x, fog.y, fog.z, 1.0])
 }
