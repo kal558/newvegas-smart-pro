@@ -1,0 +1,89 @@
+diff --git a/crates/fnv-game/src/chargen.rs b/crates/fnv-game/src/chargen.rs
+index c76ef9b..e72de70 100644
+--- a/crates/fnv-game/src/chargen.rs
++++ b/crates/fnv-game/src/chargen.rs
+@@ -7,7 +7,7 @@
+ //! Each sheet starts from the player as the game holds them (so a menu opened again shows
+ //! what was chosen before) and changes nothing until [`apply`](SpecialSheet::apply).
+ 
+-use crate::actor_values::{self as av, BARTER, BIG_GUNS, SKILLS, SPECIALS, STRENGTH};
++use crate::actor_values::{self as av, BARTER, SKILLS, SURVIVAL, SPECIALS, STRENGTH};
+ use crate::cond::{Cmp, Condition, Operand};
+ use crate::functions::actor;
+ use crate::game::Game;
+@@ -35,7 +35,7 @@ pub const DEFAULT_MAX_TRAITS: usize = 2;
+ pub const WILD_WASTELAND_EDID: &str = "WildWasteland";
+ /// The name the name menu offers when the game has no `sDefaultPlayerName` [observed: the
+ /// masters' value, and "Courier" in the owner's screenshot of the menu].
+-pub const DEFAULT_NAME: &str = "Courier";
++pub const DEFAULT_NAME: &str = "Wanderer";
+ /// The longest name the name menu takes [hypothesis: the original's limit is not
+ /// captured; long enough for any name the box shows on one line].
+ pub const NAME_MAX_CHARS: usize = 24;
+@@ -255,7 +255,7 @@ impl TagSheet {
+     /// opening) tagged [observed: layer5-captures.md §10.3, VCG01Test tags three skills
+     /// before stage 90 opens the menu].
+     pub fn of_player(g: &Game) -> TagSheet {
+-        let mut skills: Vec<u16> = SKILLS.filter(|&c| c != BIG_GUNS).collect();
++        let mut skills: Vec<u16> = SKILLS.filter(|&c| c != SURVIVAL).collect();
+         skills.sort_by_key(|&c| skill_name(g, c).to_lowercase());
+         let tagged = g.player.tag_skills.iter().copied().filter(|c| skills.contains(c)).collect();
+         TagSheet { skills, tagged, count: TAG_COUNT, locked: BTreeSet::new() }
+diff --git a/crates/fnv-game/src/experience.rs b/crates/fnv-game/src/experience.rs
+index 29ab58d..d255df2 100644
+--- a/crates/fnv-game/src/experience.rs
++++ b/crates/fnv-game/src/experience.rs
+@@ -19,7 +19,7 @@ use fnv_sim::FormId;
+ 
+ /// `iMaxCharacterLevel` when the masters do not set it [observed: 30 in FalloutNV.esm,
+ /// overridden by no other master].
+-pub const DEFAULT_MAX_LEVEL: i32 = 30;
++pub const DEFAULT_MAX_LEVEL: i32 = 20;
+ 
+ /// The story add-ons, each of which raises the level cap by [`DLC_LEVELS`] when it is in
+ /// the load order [owner, 2026-10-16: "max level is 30 + the DLCs adding 5 levels should
+diff --git a/crates/fnv-game/src/levelup.rs b/crates/fnv-game/src/levelup.rs
+index e48efdd..793e179 100644
+--- a/crates/fnv-game/src/levelup.rs
++++ b/crates/fnv-game/src/levelup.rs
+@@ -10,7 +10,7 @@
+ //! - Each sheet starts from the player as the game holds them and changes nothing until
+ //!   its `apply`.
+ 
+-use crate::actor_values::{BIG_GUNS, INTELLIGENCE, SKILLS};
++use crate::actor_values::{INTELLIGENCE, SKILLS, SURVIVAL};
+ use crate::chargen;
+ use crate::combat::setting;
+ use crate::functions::actor;
+@@ -24,7 +24,7 @@ pub const SKILL_MAX: i32 = 100;
+ 
+ /// `iLevelsPerPerk` when the masters do not set it [documented: GECK wiki, "iLevelsPerPerk
+ /// is 2 (default)"; observed: not among FalloutNV.esm's GMST].
+-pub const DEFAULT_LEVELS_PER_PERK: i32 = 2;
++pub const DEFAULT_LEVELS_PER_PERK: i32 = 1;
+ 
+ /// Perks chosen at a perk level [observed: "CHOOSE 1 PERK" at level 4].
+ pub const PERKS_PER_LEVEL: usize = 1;
+@@ -39,10 +39,9 @@ pub const PERKS_PER_LEVEL: usize = 1;
+ /// `iLevelUpSkillPointsBase` / `iLevelUpSkillPointsInterval` are Fallout 3's rule and are
+ /// not read: "Unused in New Vegas" [documented: GECK wiki "Skill Rate", Individual
+ /// Settings].
+-pub fn skill_points(intelligence: i32, level: i32) -> i32 {
+-    let int = intelligence.min(9);
+-    let base = (int as f64 * 0.5 + 10.0).floor() as i32;
+-    base + i32::from(level % 2 == 0 && int % 2 != 0)
++pub fn skill_points(intelligence: i32, _level: i32) -> i32 {
++    // Fallout 3: 10 and the player's Intelligence.
++    intelligence + 10
+ }
+ 
+ /// The Custom Skill Points tweak's rule: `base` + Intelligence × `per_int`, rounded up
+@@ -100,7 +99,7 @@ pub fn advance(g: &mut Game) -> i32 {
+ /// owner's screenshots of the level-up menu list the thirteen of the tag-skill menu in
+ /// the same order].
+ pub fn menu_skills(g: &Game) -> Vec<u16> {
+-    let mut skills: Vec<u16> = SKILLS.filter(|&c| c != BIG_GUNS).collect();
++    let mut skills: Vec<u16> = SKILLS.filter(|&c| c != SURVIVAL).collect();
+     skills.sort_by_key(|&c| chargen::skill_name(g, c).to_lowercase());
+     skills
+ }

@@ -85,10 +85,14 @@ impl GameLayer {
         }
     }
 
-    /// The radio conversations scripts started since the last call: (station, topic).
+    /// The radio conversations scripts started since the last call: (station, topic), those of
+    /// stations that are switched off left out.
     pub fn take_radio_conversations(&mut self) -> Vec<(u32, Option<u32>)> {
         let GameLayer::Running(g, ..) = self else { return Vec::new() };
-        g.take_radio_conversations().into_iter().map(|(s, t)| (s.0, t.map(|t| t.0))).collect()
+        // A station that is switched off broadcasts nothing: scripts may still ask it for a
+        // conversation (NVForever queues the call whatever the station's state).
+        let calls = g.take_radio_conversations();
+        calls.into_iter().filter(|(s, _)| !matches!(g.world.is_enabled(*s), Ok(false))).map(|(s, t)| (s.0, t.map(|t| t.0))).collect()
     }
 
     /// The first line of a conversation on `station` (from `topic`, else RadioHello), begun
