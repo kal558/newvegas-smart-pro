@@ -34,7 +34,7 @@ fn main() {
     let names: Vec<&str> = args[2..].iter().map(|s| s.as_str()).collect();
     let plugins: Vec<Plugin> = names.iter().map(|n| Plugin::open(data.join(n)).expect("plugin")).collect();
     let lo = LoadOrder::new(&plugins).expect("load order");
-    let order = fnv_vfs::Vfs::archive_order(&data, &fnv_vfs::DEFAULT_ARCHIVE_LIST, &names);
+    let order = fnv_vfs::Vfs::archive_order(&data, &nvv_cooked::ARCHIVE_LIST, &names);
     let vfs = fnv_vfs::Vfs::open(&data, &order).expect("archives");
     let index = fnv_voice::index::VoiceIndex::build(&lo);
     let mut infos: Vec<u32> = index.lines.keys().copied().collect();

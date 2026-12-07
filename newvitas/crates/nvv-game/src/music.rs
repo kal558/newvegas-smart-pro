@@ -21,6 +21,17 @@
 //! The three stems of a set play together from the same moment and keep together (a
 //! silent stem is moved on without being decoded, `nvv_audio`). They are read from the
 //! card on a worker.
+//!
+//! Where no marker reaches, the place's music type plays (`type` lines: an interior's
+//! CELL `XCMO`, a worldspace's WRLD `ZNAM`; audio.md §13.2, NVForever music.rs "Cells and
+//! worldspaces"): one of its files at random, once (`ANAM` 0), then after a pause another.
+//! Fallout 3 has no audio markers: its music is all music types, and the open Capital
+//! Wasteland names none (Wasteland has no `ZNAM`, its regions only `RDMD` Default), so in
+//! a game cooked without markers an exterior with no type of its own plays the
+//! `type default` line (the music type `DefaultExplore`, Fallout3.esm 0x00090908: the
+//! `explore\` folder) [hypothesis: the original's Default music in the open is its explore
+//! music; interiors without a type stay quiet]. New Vegas' cooked music has no `type`
+//! lines (its types' folders are not shipped), so nothing changes there.
 
 use glam::Vec3;
 use nvv_audio::Shared;
@@ -48,6 +59,22 @@ const CHECK: f32 = 0.5;
 pub const BATTLE_STOP: f32 = 3.0;
 /// Intro and outro takes: 2D sounds at 9 dB of attenuation [observed: their SOUN].
 const STINGER_GAIN: f32 = 0.355;
+/// A music type's piece fades in and out over this (NVForever's `DEFAULT_FADE`).
+const TYPE_FADE: f32 = 3.0;
+/// Seconds of quiet between two pieces of a music type, at least and at most [design].
+const TYPE_PAUSE: (f32, f32) = (20.0, 60.0);
+/// The music type an exterior without its own plays in a game without audio markers
+/// (Fallout3.esm `DefaultExplore`), when music.txt has no `type default` line.
+const DEFAULT_EXPLORE: u32 = 0x0009_0908;
+
+/// A piece of a music type playing: the type's files (what it is), the mixer's id (set by
+/// the worker that starts it) and its level.
+struct TypePiece {
+    files: Vec<String>,
+    id: Arc<Mutex<Option<u32>>>,
+    gain: f32,
+    now: f32,
+}
 
 struct BattleSet {
     file: String,
@@ -145,6 +172,15 @@ pub struct Music {
     /// the mixer's id of the one playing (set by the worker that starts it).
     scripts: HashMap<u32, (f32, Vec<String>)>,
     script_playing: std::sync::Arc<std::sync::Mutex<Option<u32>>>,
+    /// The places' music types (`type` lines): dB and files.
+    types: HashMap<Place, (f32, Vec<String>)>,
+    /// An exterior's music type where neither a marker nor its own type is, in a game
+    /// cooked without markers (see the module notes).
+    default_type: Option<(f32, Vec<String>)>,
+    /// The music type's piece playing, those fading out, and the pause before the next.
+    piece: Option<TypePiece>,
+    pieces_out: Vec<TypePiece>,
+    type_wait: f32,
 }
 
 fn place_of(s: &str) -> Option<Place> {
@@ -164,6 +200,8 @@ impl Music {
         let (mut sets, mut ctrls, mut markers) = (HashMap::new(), HashMap::new(), Vec::new());
         let (mut battle_sets, mut battle_lists) = (HashMap::new(), HashMap::new());
         let mut scripts: HashMap<u32, (f32, Vec<String>)> = HashMap::new();
+        let mut types: HashMap<Place, (f32, Vec<String>)> = HashMap::new();
+        let mut default_type: Option<(f32, Vec<String>)> = None;
         let takes = |s: &str| if s == "-" { Vec::new() } else { s.split(',').map(|f| format!("sound/{f}")).collect::<Vec<_>>() };
         for l in text.lines() {
             let f: Vec<&str> = l.split(' ').collect();
@@ -212,8 +250,28 @@ impl Music {
                         battle_lists.insert(k, f[2].split(',').filter_map(hex).collect::<Vec<u32>>());
                     }
                 }
+                Some("type") if f.len() >= 4 => {
+                    let files: Vec<String> = f[3].split(',').filter(|s| !s.is_empty() && *s != "-").map(str::to_string).collect();
+                    if files.is_empty() {
+                        continue;
+                    }
+                    let db = f[2].parse().unwrap_or(0.0);
+                    if f[1] == "default" {
+                        default_type = Some((db, files));
+                    } else if let Some(p) = place_of(f[1]) {
+                        types.insert(p, (db, files));
+                    }
+                }
                 _ => {}
             }
+        }
+        // Fallout 3's cooks before `type default`: its DefaultExplore from the script list.
+        if default_type.is_none() {
+            default_type = scripts.get(&DEFAULT_EXPLORE).filter(|(_, f)| !f.is_empty()).cloned();
+        }
+        // Only a game without audio markers plays it (New Vegas' Mojave is markers').
+        if !markers.is_empty() {
+            default_type = None;
         }
         Some(Music {
             mixer,
@@ -236,7 +294,18 @@ impl Music {
             rng: 0x9e37_79b9,
             scripts,
             script_playing: Default::default(),
+            types,
+            default_type,
+            piece: None,
+            pieces_out: Vec::new(),
+            type_wait: 0.0,
         })
+    }
+
+    /// Places with a music type of their own, and whether exteriors without one play the
+    /// default type.
+    pub fn type_count(&self) -> (usize, bool) {
+        (self.types.len(), self.default_type.is_some())
     }
 
     /// A script's PlayMusic: music type `id` plays beside the place's music, at
@@ -250,6 +319,15 @@ impl Music {
             }
         }
         let Some((db, files)) = self.scripts.get(&id).cloned() else { return format!("music type {id:08X} not cooked") };
+        // Without markers the place's music is a music type too, which the script's
+        // replaces (GECK wiki PlayMusic: keeping a marker's music is "NV Only"); it comes
+        // back after the script's piece and a pause [hypothesis].
+        if self.markers.is_empty() {
+            if let Some(p) = self.piece.take() {
+                self.pieces_out.push(p);
+            }
+            self.type_wait = self.type_wait.max(TYPE_PAUSE.0);
+        }
         if files.is_empty() {
             return format!("music type {id:08X}: no file, the script's music stops");
         }
@@ -407,6 +485,7 @@ impl Music {
     pub fn update(&mut self, place: Place, pos: Vec3, hour: f32, fighting: bool, dt: f32, spawn: &dyn Fn(Box<dyn FnOnce() + Send>)) -> Option<String> {
         let mut log = if self.hushed { None } else { self.battle_update(place, pos, fighting, dt, spawn) };
         self.check -= dt;
+        self.type_wait = (self.type_wait - dt).max(0.0);
         if self.check <= 0.0 && !self.hushed {
             self.check = CHECK;
             if let Some(l) = self.choose(place, pos, hour, spawn) {
@@ -437,7 +516,82 @@ impl Music {
             }
             true
         });
+        // The music type's pieces.
+        let step = dt / TYPE_FADE;
+        if let Some(p) = self.piece.as_mut() {
+            p.now = (p.now + step).min(1.0);
+            if let Some(id) = *p.id.lock().unwrap_or_else(|e| e.into_inner()) {
+                m.set(id, p.now * p.gain * MUSIC_GAIN * duck, 0.0);
+            }
+        }
+        self.pieces_out.retain_mut(|p| {
+            p.now = (p.now - step).max(0.0);
+            let id = *p.id.lock().unwrap_or_else(|e| e.into_inner());
+            match id {
+                Some(id) if p.now <= 0.0 => {
+                    m.stop(id);
+                    false
+                }
+                Some(id) => {
+                    m.set(id, p.now * p.gain * MUSIC_GAIN * duck, 0.0);
+                    true
+                }
+                // Not started yet: kept until its worker has given the id, to stop it.
+                None => Arc::strong_count(&p.id) > 1,
+            }
+        });
         log
+    }
+
+    /// The music type wanted where no marker reaches: the place's own, else (exteriors of
+    /// a game without markers) the default.
+    fn type_at(&self, place: Place) -> Option<&(f32, Vec<String>)> {
+        self.types.get(&place).or_else(|| if matches!(place, Place::Exterior(_)) { self.default_type.as_ref() } else { None })
+    }
+
+    /// Starts or ends the place's music type (no marker reaches the player here).
+    fn choose_type(&mut self, want: Option<(f32, Vec<String>)>, spawn: &dyn Fn(Box<dyn FnOnce() + Send>)) -> Option<String> {
+        let mut log = None;
+        // A different type, or none: the piece fades out; a new type starts at once.
+        if self.piece.as_ref().is_some_and(|p| want.as_ref().is_none_or(|(_, f)| *f != p.files)) {
+            let p = self.piece.take().unwrap();
+            self.pieces_out.push(p);
+            self.type_wait = 0.0;
+            log = Some("music: the music type fades out".to_string());
+        }
+        let Some((db, files)) = want else { return log };
+        // A piece over (its id given and no longer playing, or its worker gone without
+        // one: the file did not open): a pause, then another.
+        if let Some(p) = &self.piece {
+            let id = *p.id.lock().unwrap_or_else(|e| e.into_inner());
+            let failed = id.is_none() && Arc::strong_count(&p.id) == 1;
+            if failed || id.and_then(|id| try_mixer(&self.mixer).map(|m| !m.is_playing(id))).unwrap_or(false) {
+                self.piece = None;
+                let (a, b) = TYPE_PAUSE;
+                self.type_wait = a + (b - a) * (self.random(1000) as f32 / 1000.0);
+                return Some(format!("music: the piece is over; the next in {:.0} s", self.type_wait));
+            }
+            return log;
+        }
+        // Not while a script's music plays, nor in the pause.
+        let script = *self.script_playing.lock().unwrap_or_else(|e| e.into_inner());
+        if self.type_wait > 0.0 || script.is_some_and(|id| try_mixer(&self.mixer).is_none_or(|m| m.is_playing(id))) {
+            return log;
+        }
+        let k = self.random(files.len());
+        let path = self.dir.join("music").join(&files[k]);
+        let id: Arc<Mutex<Option<u32>>> = Arc::new(Mutex::new(None));
+        let (slot, mixer) = (id.clone(), self.mixer.clone());
+        spawn(Box::new(move || {
+            let Ok(bytes) = std::fs::read(&path) else { return };
+            let Ok(prep) = nvv_audio::Mixer::prepare_stream(bytes.into(), "mp3", 0.0) else { return };
+            let mid = mixer.lock().unwrap_or_else(|p| p.into_inner()).add_prepared(prep, 0.0, false, nvv_audio::Volume::Music);
+            *slot.lock().unwrap_or_else(|p| p.into_inner()) = Some(mid);
+        }));
+        let gain = 10f32.powf(-db.abs() / 20.0);
+        let line = format!("music: the music type plays {} (1 of {}, {:.1} dB)", files[k], files.len(), -db.abs());
+        self.piece = Some(TypePiece { files, id, gain, now: 0.0 });
+        Some(line)
     }
 
     fn choose(&mut self, place: Place, pos: Vec3, hour: f32, spawn: &dyn Fn(Box<dyn FnOnce() + Send>)) -> Option<String> {
@@ -461,7 +615,9 @@ impl Music {
             self.picked = None;
         }
         let night = here.is_some_and(|(i, _)| self.ctrls.get(&self.markers[i].ctrl).is_some_and(|c| !c.is_day(hour)));
-        let mut log = None;
+        // Where no marker reaches, the place's music type.
+        let want_type = if here.is_none() { self.type_at(place).cloned() } else { None };
+        let mut log = self.choose_type(want_type, spawn);
         // Leave what no longer fits.
         for p in &mut self.playing {
             if !p.leaving && (Some(p.set) != set || p.night != night || here.map(|h| h.0) != Some(p.marker)) {

@@ -451,7 +451,7 @@ fn main() {
         _ => (None, &args[2..]),
     };
     let names: Vec<&str> = rest.iter().map(|s| s.as_str()).collect();
-    let order = fnv_vfs::Vfs::archive_order(&data, &fnv_vfs::DEFAULT_ARCHIVE_LIST, &names);
+    let order = fnv_vfs::Vfs::archive_order(&data, &nvv_cooked::ARCHIVE_LIST, &names);
     let vfs = fnv_vfs::Vfs::open(&data, &order).expect("archives");
     let credits = out.with_file_name("credits");
     if credits_only {

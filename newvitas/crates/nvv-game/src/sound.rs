@@ -45,6 +45,8 @@ pub struct GameSound {
     voice: Arc<Mutex<VoiceState>>,
     generation: u32,
     rng: u32,
+    /// Whether a player sound's first take is cooked, looked for once ([`GameSound::player_or`]).
+    cooked: HashMap<String, bool>,
 }
 
 /// Volumes of the kinds of sound [hypothesis: to taste until the game's settings are in].
@@ -83,7 +85,7 @@ impl GameSound {
                 scripted.insert(id, Kind { min, max, files: files.split(',').map(|s| format!("sound/{s}")).collect() });
             }
         }
-        GameSound { mixer, dir: dir.to_path_buf(), cache: Default::default(), spawn: None, creatures, footsteps, scripted, voice: Arc::new(Mutex::new(VoiceState::None)), generation: 0, rng: 0x1234_5678 }
+        GameSound { mixer, dir: dir.to_path_buf(), cache: Default::default(), spawn: None, creatures, footsteps, scripted, voice: Arc::new(Mutex::new(VoiceState::None)), generation: 0, rng: 0x1234_5678, cooked: HashMap::new() }
     }
 
     /// Gives reference `new` the creature sounds cooked for `like` (a spawn template: the
@@ -227,6 +229,14 @@ impl GameSound {
     pub fn player(&mut self, base: &str, n: usize, gain: f32) {
         let k = self.random(n) + 1;
         self.play(&format!("sound/{base}_{k}.wav"), gain, 0.0, Volume::Effects);
+    }
+
+    /// [`GameSound::player`] `base`, or `fallback` when `base` was not cooked (a cook from
+    /// before it was added).
+    pub fn player_or(&mut self, base: &str, fallback: &str, gain: f32) {
+        let dir = self.dir.clone();
+        let have = *self.cooked.entry(base.to_string()).or_insert_with(|| dir.join(format!("sound/{base}_1.wav")).exists());
+        self.player(if have { base } else { fallback }, 1, gain);
     }
 
     /// One of `files` (relative to the cooked folder) at random, not placed (the player's
