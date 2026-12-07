@@ -4,7 +4,9 @@ Thanks to [elpepi21](https://github.com/elpepi21/NVForever/tree/newvitas-source)
 
 You need Fallout: New Vegas from Steam. Convert it on a Windows PC with the steps at [newvegas-smart-pro](https://github.com/kal558/newvegas-smart-pro), then copy the converted `gamedata` folder to `ports/newvegas/gamedata/`. It needs about 8 GB on the card.
 
-`ports/newvegas/settings.txt` sets the render size. `NVV_SCALE=auto` (the default) draws no more pixels than your screen shows: 960x544 on 720p screens, about 656x368 on 640x480 ones. `NVV_SCALE=0.75` draws fewer for more speed.
+Copy `gamedata`, not `cooked`. If textures look black or blurry, or the game says "Old texture data", your files are in the old DXT format that Mali chips can't read: convert again with the latest converter (`Convert my game.bat -SkipCook` redoes only the textures if you kept the `cooked` folder), delete `ports/newvegas/gamedata` and copy the new one in. `ports/newvegas/log.txt` has the details.
+
+`ports/newvegas/settings.txt` sets the render size. `NVV_SCALE=auto` (the default) draws no more pixels than your screen shows: 960x544 on 720p screens, about 656x368 on 640x480 ones. `NVV_SCALE=0.75` draws fewer for more speed. On a slow handheld, `NVV_DETAIL=0.6` also stops drawing small clutter (fences, junk) past a shorter distance: about 20% fewer draws.
 
 ## Controls
 
