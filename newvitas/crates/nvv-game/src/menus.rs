@@ -164,8 +164,10 @@ pub enum Pad {
 /// A button's words and its pad hint, right-aligned at `right` units, its text box's top
 /// at `top`: `Take All □)`.
 fn button(ui: &mut Ui, v: V, right: f32, top: f32, label: &str, pad: Pad, color: [f32; 4]) {
-    // The pad's buttons as pictures (the PlayStation Prompts mod's): the hint in the line.
-    if ui.has_buttons() {
+    // The hint in the line: drawn as the pad's picture (the PlayStation Prompts mod's), else
+    // as the pad's letter (`ui.text` names the Xbox-style pad's A/B/X/Y; the drawn PlayStation
+    // shapes below were left on the barter and amount screens, QA 2026-12-06).
+    if ui.has_buttons() || std::env::var_os("NVV_PS_HINTS").is_none() {
         let hint = match pad {
             Pad::Cross => "X)",
             Pad::Circle => "O)",
