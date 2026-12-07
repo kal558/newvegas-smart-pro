@@ -33,7 +33,7 @@ Edit `newvegas/settings.txt` on the card:
 
 | Setting | What it does |
 |---|---|
-| `NVV_SCALE=1` | 960x544. `0.75` is faster; `1.34` is the screen's own 1280x720 (untested) |
+| `NVV_SCALE=auto` | No more pixels than the screen shows (960x544 at most). `1` is 960x544, `0.75` is faster; `1.34` is the screen's own 1280x720 (untested) |
 | `NVV_VSYNC=0` | `1` waits for the screen (untested) |
 | `NVV_FPS=30` | The frame limit; `0` for none |
 | `NVV_PRECISION=medium` | Lower-precision shaders: faster, perhaps rougher lighting |

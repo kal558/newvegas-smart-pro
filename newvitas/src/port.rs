@@ -148,6 +148,16 @@ fn fit(w: i32, h: i32) -> [i32; 4] {
     [x, y, x + pw, y + ph]
 }
 
+/// The render scale that draws as many pixels as the letterboxed picture on a w x h screen,
+/// at most 1 (960x544) and in steps of 1/16 so the sizes stay even.
+fn auto_scale(w: i32, h: i32) -> f32 {
+    let [x0, _, x1, _] = fit(w, h);
+    if w <= 0 || h <= 0 {
+        return 1.0;
+    }
+    ((x1 - x0) as f32 / W as f32 * 16.0).ceil().min(16.0) / 16.0
+}
+
 fn env_num(name: &str) -> Option<f32> {
     std::env::var(name).ok()?.trim().parse().ok()
 }
@@ -294,11 +304,13 @@ pub unsafe fn vglInitWithCustomThreshold(
             crate::info!("GL {what}: {}", CStr::from_ptr(p).to_string_lossy());
         }
     }
-    let k = env_num("NVV_SCALE").unwrap_or(1.0).clamp(0.4, 1.34);
-    // 1.33 and up: the Smart Pro's own 1280x720, with no stretching.
-    let (w, h) = if k > 1.3 { (1280, 720) } else { (((W as f32 * k) as i32) & !15, ((H as f32 * k) as i32) & !7) };
     let (mut fbo, mut rb, mut out) = (0, [0u32; 2], (0, 0));
     (s.SDL_GL_GetDrawableSize)(window, &mut out.0, &mut out.1);
+    // NVV_SCALE unset or "auto": no more pixels than the screen shows (640x480 handhelds
+    // draw 640x352, not 960x544 thrown away by the downscale), never more than 960x544.
+    let k = env_num("NVV_SCALE").unwrap_or_else(|| auto_scale(out.0, out.1)).clamp(0.4, 1.34);
+    // 1.33 and up: the Smart Pro's own 1280x720, with no stretching.
+    let (w, h) = if k > 1.3 { (1280, 720) } else { (((W as f32 * k) as i32) & !15, ((H as f32 * k) as i32) & !7) };
     (gl.glGenFramebuffers)(1, &mut fbo);
     (gl.glBindFramebuffer)(FRAMEBUFFER, fbo);
     (gl.glGenRenderbuffers)(2, rb.as_mut_ptr());
@@ -747,11 +759,15 @@ type Unused = GlFn;
 mod tests {
     #[test]
     fn picture_fits_the_screen() {
-        use super::fit;
+        use super::{auto_scale, fit};
         assert_eq!(fit(1280, 720), [0, 0, 1280, 720]);
         assert_eq!(fit(960, 544), [0, 0, 960, 544]);
         assert_eq!(fit(640, 480), [0, 60, 640, 420]);
         assert_eq!(fit(720, 720), [0, 157, 720, 562]);
         assert_eq!(fit(2560, 1080), [320, 0, 2240, 1080]);
+        assert_eq!(auto_scale(640, 480), 0.6875);
+        assert_eq!(auto_scale(1280, 720), 1.0);
+        assert_eq!(auto_scale(720, 720), 0.75);
+        assert_eq!(auto_scale(960, 544), 1.0);
     }
 }

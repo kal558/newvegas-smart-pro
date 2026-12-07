@@ -601,6 +601,8 @@ pub struct World {
     /// The HUD's corner notices (NVForever's: quests, objectives, items, XP, reputation),
     /// each with its seconds left.
     notices: std::collections::VecDeque<(String, f32)>,
+    /// The "re-run the converter" notice was shown.
+    dxt_notice: bool,
     achievement_notices: std::collections::VecDeque<AchievementToast>,
     /// A menu NVForever has open (a script's message box, a tutorial), with the button
     /// picked.
@@ -1731,6 +1733,7 @@ pub fn load() -> Option<World> {
         throw_cooked: None,
         vats_damage: None,
         notices: Default::default(),
+        dxt_notice: false,
         achievement_notices: Default::default(),
         nv_menu: None,
         health_seen: -1.0,
@@ -2186,6 +2189,11 @@ impl World {
         self.hud_check -= dt;
         if self.hud_check <= 0.0 {
             self.hud_check = 1.0;
+            // DXT textures on a GPU without DXT: the data came from an old converter. Say so once.
+            if !self.renderer.textures.s3tc && self.renderer.textures.stats.cpu_decoded > 0 && !std::mem::replace(&mut self.dxt_notice, true) {
+                crate::warn!("{} DXT textures decoded on the CPU: re-run the converter for ETC2 textures", self.renderer.textures.stats.cpu_decoded);
+                self.notices.push_back(("Old texture data: re-run the converter for full quality".into(), NOTICE_TIME * 3.0));
+            }
             self.follow_script_equip();
             self.sync_gun_if_needed();
             let id = self.gun.def.id;

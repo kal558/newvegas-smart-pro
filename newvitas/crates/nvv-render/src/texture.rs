@@ -25,6 +25,8 @@ pub struct TextureStats {
     pub direct_chains: usize,
     /// Textures uploaded with their top level only.
     pub single_level: usize,
+    /// DXT textures decoded on the CPU because the GPU has no S3TC (data from an old converter).
+    pub cpu_decoded: usize,
 }
 
 struct Slot<T> {
@@ -600,6 +602,9 @@ impl TextureCache {
                     gl.delete_texture(tex);
                     return None;
                 };
+                if format.block_bytes().is_some() {
+                    self.stats.cpu_decoded += 1;
+                }
                 let Some(rgba) = fnv_dds::to_rgba8(format, src).or_else(|| fnv_dds::decode_blocks(format, w, hh, src)) else {
                     gl.delete_texture(tex);
                     return None;
