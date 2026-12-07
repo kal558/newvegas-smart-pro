@@ -1316,7 +1316,7 @@ pub fn load() -> Option<World> {
     settings.apply_audio(&mut mixer.lock().unwrap_or_else(|p| p.into_inner()));
     crate::audio::start(mixer.clone());
     let music = nvv_game::music::Music::load(Path::new(config::cooked_dir()), mixer.clone());
-    crate::info!("Music: {}", music.as_ref().map_or("no music/music.txt".to_string(), |m| format!("{} markers, {} battle sets", m.marker_count(), m.battle_set_count())));
+    crate::info!("Music: {}", music.as_ref().map_or("no music/music.txt".to_string(), |m| format!("{} markers, {} battle sets, {} places with a music type{}", m.marker_count(), m.battle_set_count(), m.type_count().0, if m.type_count().1 { ", the default type outside" } else { "" })));
     // The weapons cooked for the player (`nvv-actors --weapons`): the first, the 9mm pistol,
     // in hand; else the single weapon of before.
     let first = nvv_game::weapon::WeaponDef::list(Path::new(config::cooked_dir())).first().and_then(|(id, _)| nvv_game::weapon::WeaponDef::load_id(Path::new(config::cooked_dir()), *id));
@@ -14452,7 +14452,7 @@ impl World {
         let mut files: Vec<String> = self.gun.def.sounds.values().flatten().cloned().collect();
         files.extend((1..=4).map(|k| format!("sound/gun_fire_{k}.wav")));
         files.extend((1..=3).map(|k| format!("sound/impact_flesh_{k}.wav")));
-        files.extend(["menu_focus", "menu_ok", "menu_cancel"].map(|s| format!("sound/{s}_1.wav")));
+        files.extend(["menu_focus", "menu_ok", "menu_cancel", "menu_prevnext", "pipboy_up", "pipboy_down", "pipboy_tab", "pipboy_mode"].map(|s| format!("sound/{s}_1.wav")));
         files.extend(self.sound.footstep_files(&["Dirt", "ConcSolid"]));
         files.extend(self.loot.stimpak.sound.clone());
         files.sort();
@@ -15141,6 +15141,9 @@ impl World {
                 if let Some(r) = self.rig.as_mut() {
                     r.open();
                 }
+                // The Pip-Boy's own sounds (UIPipBoyAccessUp, ...): `pipboy_*` in the cooked
+                // player sounds, the menus' for a cook from before them.
+                self.sound.player_or("pipboy_up", "menu_ok", 0.6);
                 crate::info!("Pip-Boy open ({} of {} locations found)", self.pipboy.found_count(), self.pipboy.markers.len());
                 return 0;
             }
@@ -15169,7 +15172,21 @@ impl World {
             let sel = self.pipboy.selection().min(self.pipboy.notes.len() - 1);
             self.play_note(sel);
         }
+        let before = (self.pipboy.page(), self.pipboy.selection());
         let a = self.pipboy.input(b);
+        // A new tab (UIPipBoyTab), a new page of it (UIPipBoyMode), another line
+        // (UIPipBoyScroll: the menus' focus sound) [FO3/FNV SOUN records; when the game
+        // plays them: hypothesis].
+        if self.pipboy.open {
+            let after = (self.pipboy.page(), self.pipboy.selection());
+            if after.0 .0 != before.0 .0 {
+                self.sound.player_or("pipboy_tab", "menu_prevnext", 0.6);
+            } else if after.0 != before.0 {
+                self.sound.player_or("pipboy_mode", "menu_prevnext", 0.6);
+            } else if after.1 != before.1 {
+                self.sound.player("menu_focus", 1, 0.4);
+            }
+        }
         self.pipboy_action(a);
         0
     }
@@ -15252,7 +15269,10 @@ impl World {
                 // Its targets on the compass at once.
                 self.quest_check = 0.0;
             }
-            Action::Close => crate::info!("Pip-Boy closed"),
+            Action::Close => {
+                self.sound.player_or("pipboy_down", "menu_cancel", 0.6);
+                crate::info!("Pip-Boy closed");
+            }
             Action::UseStimpak => {
                 self.toast = None;
                 // On CND, the limb chosen there takes it whole.

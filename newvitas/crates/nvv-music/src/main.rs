@@ -24,7 +24,9 @@
 //! - `ctrl <ALOC> <day start h> <night start h> <MSET,...>`
 //! - `marker <W|I><cell> <x> <y> <z> <radius> <ALOC> <use controller values 0/1> <layer 2 %>
 //!   <layer 3 %> <initially disabled 0/1>`
-//! - `type <W|I><cell or world> <dB> <file,...>`: a music type heard where no marker is.
+//! - `type <W|I><cell or world> <dB> <file,...>`: a music type heard where no marker is;
+//!   `type default <dB> <file,...>` (only cooked without markers) the one of an exterior
+//!   that has none.
 //! - `bset <MSET> <loop file> <dB> <fade-out s> <recovery s> <intro file,...|-> <outro file,...|->`
 //! - `battle <ALOC|default> <MSET,...>`
 
@@ -206,6 +208,13 @@ fn main() {
     }
     for &cell in &interiors {
         add_type(format!("I{cell:08X}"), audio::cell_audio(&lo, &schema, cell).music, &mut out);
+    }
+    // A game without audio markers (Fallout 3) picks its music by music type alone, and its
+    // open world names none: there the Default music, `DefaultExplore` (`explore\`), plays
+    // (`nvv_game::music`).
+    if marker_lines == 0 {
+        let explore = forms.music.values().find(|m| m.edid.as_deref().is_some_and(|e| e.eq_ignore_ascii_case("DefaultExplore"))).map(|m| m.form_id);
+        add_type("default".to_string(), explore, &mut out);
     }
     // Battle music: the controllers' battle lists, the desert region's, their sets.
     let names: Vec<&str> = args[3..].iter().map(|s| s.as_str()).collect();

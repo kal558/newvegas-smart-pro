@@ -1514,7 +1514,7 @@ impl<'a> Cooker<'a> {
 /// The player's sounds (`cooked/sound/<name>.wav`) and the game files they come from: the
 /// 9mm pistol's first-person shot and a bullet hitting flesh [observed: Fallout - Sound.bsa;
 /// decision: one weapon until the player has an inventory].
-pub const PLAYER_SOUNDS: [(&str, &str); 52] = [
+pub const PLAYER_SOUNDS: [(&str, &str); 56] = [
     ("gun_fire_1", "sound\\fx\\wpn\\pistol_9mm\\fire_2d\\wpn_9mm_fire_2d_01.wav"),
     ("gun_fire_2", "sound\\fx\\wpn\\pistol_9mm\\fire_2d\\wpn_9mm_fire_2d_02.wav"),
     ("gun_fire_3", "sound\\fx\\wpn\\pistol_9mm\\fire_2d\\wpn_9mm_fire_2d_03.wav"),
@@ -1575,6 +1575,13 @@ pub const PLAYER_SOUNDS: [(&str, &str); 52] = [
     ("menu_ok_1", "sound\\fx\\ui\\menu\\ui_menu_ok.wav"),
     ("menu_cancel_1", "sound\\fx\\ui\\menu\\ui_menu_cancel.wav"),
     ("menu_prevnext_1", "sound\\fx\\ui\\menu\\ui_menu_prevnext.wav"),
+    // The Pip-Boy's: UIPipBoyAccessUp and ...Down as it is raised and lowered, UIPipBoyTab
+    // for a tab, UIPipBoyMode for a page of it [observed: their SOUN in Fallout3.esm and
+    // FalloutNV.esm, the files in both games' Fallout - Sound.bsa].
+    ("pipboy_up_1", "sound\\fx\\ui\\pipboy\\ui_pipboy_access_up.wav"),
+    ("pipboy_down_1", "sound\\fx\\ui\\pipboy\\ui_pipboy_access_down.wav"),
+    ("pipboy_tab_1", "sound\\fx\\ui\\pipboy\\ui_pipboy_tab.wav"),
+    ("pipboy_mode_1", "sound\\fx\\ui\\pipboy\\ui_pipboy_mode.wav"),
 ];
 
 impl<'a> Cooker<'a> {

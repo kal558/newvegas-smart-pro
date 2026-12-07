@@ -90,7 +90,7 @@ fn main() {
     let forms = fnv_sim::FormStore::build(&lo, &schema);
     let refs = fnv_sim::RefTable::build(&lo, &schema);
     let gd = fnv_game::GameData::build(&lo, &schema, table, &fjson, &refs);
-    let order = fnv_vfs::Vfs::archive_order(&data, &fnv_vfs::DEFAULT_ARCHIVE_LIST, &names);
+    let order = fnv_vfs::Vfs::archive_order(&data, &nvv_cooked::ARCHIVE_LIST, &names);
     let vfs = std::sync::Arc::new(fnv_vfs::Vfs::open(&data, &order).expect("archives"));
     let bank = fnv_voice::VoiceBank::build(&lo, vfs.clone());
     let world = fnv_sim::World::new(&forms, &refs, fnv_sim::SimConfig { seed: 7, player_level: 1, ..Default::default() });

@@ -286,6 +286,25 @@ impl CookedCell {
 /// Folder of the cooked textures inside the cooked folder.
 pub const TEXTURE_DIR: &str = "textures";
 
+/// The base archives the cookers that read through `fnv_vfs` open, lowest precedence first:
+/// NVForever's list (`fnv_vfs::DEFAULT_ARCHIVE_LIST`, New Vegas' `SArchiveList`) with
+/// Fallout 3's own names added (its `Fallout.ini`: `Fallout - Voices.bsa`,
+/// `Fallout - MenuVoices.bsa`; New Vegas has `Fallout - Voices1.bsa`). Only those in the
+/// Data folder are opened (`fnv_vfs::Vfs::archive_order`). Without them Fallout 3's own
+/// dialogue (45,068 voice files, Three Dog included) was not found: the 2026-12-05 cook
+/// found 1 voice of Fallout3.esm and 13,840 of its DLCs, whose archives are named after
+/// their plugins.
+pub const ARCHIVE_LIST: [&str; 8] = [
+    "Fallout - Textures.bsa",
+    "Fallout - Textures2.bsa",
+    "Fallout - Meshes.bsa",
+    "Fallout - Voices.bsa",
+    "Fallout - Voices1.bsa",
+    "Fallout - Sound.bsa",
+    "Fallout - MenuVoices.bsa",
+    "Fallout - Misc.bsa",
+];
+
 /// A cooked texture's file under the cooked folder: `textures/<first two letters>/<name>`.
 /// Spread over up to 256 folders because opening a file in a folder of thousands is slow on
 /// the Vita's memory card (Doc Mitchell's 146 textures took 19.6 s to read from one folder of
