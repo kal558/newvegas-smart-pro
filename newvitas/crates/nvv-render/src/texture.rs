@@ -214,6 +214,13 @@ pub struct TextureCache {
     pub max_levels: u32,
     /// Vita: build DXT mip chains in GPU order and install them with vglSetupTexture.
     pub gxm_direct: bool,
+    /// Whether the GPU takes DXT (S3TC) textures. Mali GPUs (the R36S family, Mali-G52)
+    /// have none: a DXT upload there is GL_INVALID_ENUM and the surface drew black (a
+    /// user's report, 2026-12-07). Without it, DXT files are decoded to RGBA on the CPU.
+    pub s3tc: bool,
+    /// Whether the GPU reads ASTC (GL_KHR_texture_compression_astc_ldr): logged at start, for a
+    /// future ASTC conversion (Mali has it; the Smart Pro's PowerVR is to be checked).
+    pub astc: bool,
     pub stats: TextureStats,
 }
 
@@ -248,6 +255,12 @@ impl TextureCache {
             budget_bytes: usize::MAX,
             max_levels: u32::MAX,
             gxm_direct: false,
+            s3tc: {
+                let ext = gl.supported_extensions();
+                let s3tc = std::env::var_os("NVV_NO_S3TC").is_none() && (cfg!(target_os = "vita") || ["GL_EXT_texture_compression_s3tc", "GL_EXT_texture_compression_dxt1", "GL_ANGLE_texture_compression_dxt5", "GL_S3_s3tc"].iter().any(|e| ext.contains(*e)));
+                s3tc
+            },
+            astc: gl.supported_extensions().contains("GL_KHR_texture_compression_astc_ldr"),
             stats: TextureStats::default(),
         }
     }
@@ -520,6 +533,7 @@ impl TextureCache {
                 (Some((_, g)), 1) => Some((0x9274, g)), // RGB8
                 (Some((_, g)), 2) => Some((0x9276, g)), // RGB8, one-bit alpha
                 (Some((_, g)), 3) => Some((0x9278, g)), // RGBA8
+                (Some(_), 0) if !self.s3tc => None, // DXT the GPU can't take: decoded below
                 (f, _) => f,
             };
             let mut mipmapped = false;
@@ -573,13 +587,20 @@ impl TextureCache {
                     self.stats.single_level += 1;
                 }
             } else {
-                let (w, hh) = h.level_dims(0);
+                // One level: the first one kept; decoded DXT one level smaller again (RGBA is
+                // 4-8 times DXT's size), down to 256 pixels.
+                let mut l0 = skip_mips.min(levels.saturating_sub(1));
+                if format.block_bytes().is_some() && l0 + 1 < levels && h.level_dims(l0).0.max(h.level_dims(l0).1) > 256 {
+                    l0 += 1;
+                }
+                let offset = h.data_offset() + (0..l0).map(|l| { let (w, hh) = h.level_dims(l); format.level_size(w, hh) }).sum::<usize>();
+                let (w, hh) = h.level_dims(l0);
                 let size = format.level_size(w, hh);
-                let Some(src) = bytes.get(h.data_offset()..h.data_offset() + size) else {
+                let Some(src) = bytes.get(offset..offset + size) else {
                     gl.delete_texture(tex);
                     return None;
                 };
-                let Some(rgba) = fnv_dds::to_rgba8(format, src) else {
+                let Some(rgba) = fnv_dds::to_rgba8(format, src).or_else(|| fnv_dds::decode_blocks(format, w, hh, src)) else {
                     gl.delete_texture(tex);
                     return None;
                 };

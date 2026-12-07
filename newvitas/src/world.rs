@@ -1142,6 +1142,7 @@ pub fn load() -> Option<World> {
     {
         r.textures.max_levels = u32::MAX;
         r.textures.gxm_direct = false;
+        crate::info!("Textures: DXT {}; ASTC {}", if r.textures.s3tc { "on the GPU" } else { "not on this GPU (Mali): decoded on the CPU, a level smaller" }, if r.textures.astc { "readable" } else { "not readable" });
     }
     let blast_fx = crate::blastfx::BlastFx::load(&mut r, Path::new(config::cooked_dir()));
     // The cook's code page (a translation's: Russian 1251, Chinese 936), before any of its
