@@ -13508,9 +13508,12 @@ impl World {
                 ui.rect(cx - 1.0, if sy < 0.0 { cy } else { cy - 6.0 }, 2.0, 6.0, faint);
             }
         }
+        // A scripted scene (the script took away moving and fighting: FO3's birth, New Vegas's
+        // wake-up at Doc Mitchell's): no HUD bars and no Talk / Take prompt over it (QA 2026-12-06).
+        let scripted_scene = self.controls_off[0] && self.controls_off[2];
         // The original's HUD corners: HP and the compass at the left; AP, the weapon's
         // condition and its ammunition at the right (NVForever hud.md).
-        if self.walking {
+        if self.walking && !scripted_scene {
             let melee = self.gun.def.melee.is_some();
             // In V.A.T.S. while marking: the AP and the rounds the marks leave.
             let aiming = self.vats.mode == nvv_game::vats::Mode::Aiming;
@@ -13550,7 +13553,7 @@ impl World {
         // No text on the player's death: the original shows none (the user, 2026-12-02).
         let _ = stimpaks;
         // V.A.T.S. has its own labels: no Take / Search / Talk over them (QA 2026-12-06).
-        if self.vats.mode != nvv_game::vats::Mode::Off {
+        if self.vats.mode != nvv_game::vats::Mode::Off || scripted_scene {
         } else if let (None, Some((take, name))) = (&npc_name, item_prompt) {
             let col = if take && item_owned { nvv_game::hud::HUD_ALT } else { AMBER };
             if take {
@@ -16055,6 +16058,9 @@ impl World {
                 }
                 let shown = self.interiors.as_ref().and_then(|d| d.interior(cell)).map(|i| if i.full.is_empty() { i.name.clone() } else { i.full.clone() });
                 self.toast = shown.map(|n| (n, 2.5));
+                if let Some(i) = self.interiors.as_ref().and_then(|d| d.interior(cell)) {
+                    crate::info!("Interior light: ambient {:?} directional {:?} fog {:?} {:.0}-{:.0} baked {} grade {:?}", i.ambient, i.directional, i.fog, i.fog_near, i.fog_far, i.baked, i.grade);
+                }
             }
             Place::Exterior(w) => {
                 let other = w != self.world;

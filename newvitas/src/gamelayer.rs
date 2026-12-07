@@ -641,7 +641,9 @@ fn crime_notices(g: &mut fnv_game::Game, notices: &mut Vec<String>) {
                 crate::info!("Crime: {} against {victim:?}, witnesses {seen_by:?}, hostile {hostile:?}", kind.name());
             }
             Note::Warned { actor, level } => {
-                let name = g.data.name(actor);
+                // The base's display name ("Craig Boone"), not the reference's editor ID
+                // ("CraigBooneREF warns you to leave", QA 2026-12-06).
+                let name = g.world.peek(actor).and_then(|s| g.world.forms.get(s.base)).and_then(|f| f.name.clone()).unwrap_or_else(|| g.data.name(actor));
                 crate::info!("Crime: {name} warned the player about trespassing ({level})");
                 notices.push(format!("{name} warns you to leave"));
             }
