@@ -50,10 +50,10 @@ pub fn take_exit_game(game: &mut Game) -> bool {
 
 /// OnLoad runs synchronously. A script must see the new player pose and its own
 /// changes to it must survive the return to the engine.
-pub fn player_pose(game: &mut Game, pos: [f32; 3], heading: f32, cell: Option<FormId>, entered: bool) {
+pub fn player_pose(game: &mut Game, pos: [f32; 3], heading: f32, rot_x: f32, cell: Option<FormId>, entered: bool) {
     if let Ok(player) = game.world.get(FormId::PLAYER_REF) {
         player.pos = pos;
-        player.rot = [0.0, 0.0, heading];
+        player.rot = [rot_x, 0.0, heading];
         player.cell = cell;
     }
     if entered {

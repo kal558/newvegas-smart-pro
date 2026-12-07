@@ -36,6 +36,9 @@ pub struct Sync {
     /// Where New Vitas last put the player in NVForever's world (feet, cell): a script that
     /// moves the player (MoveTo, the opening's start) shows as a change from it.
     written: Option<([f32; 3], Option<u32>)>,
+    /// The turn New Vitas last wrote for the player (the game's X and Z angles, radians): a
+    /// script's SetAngle shows as a change from it.
+    written_rot: Option<(f32, f32)>,
     /// Follow NVForever's place for the player at the next sync (a new game: the opening
     /// put the player in Doc Mitchell's house).
     follow: bool,
@@ -71,6 +74,17 @@ const WASTELAND_NV: u32 = 0x000D_A726;
 
 /// Where a script moved the player: an interior (or the Mojave), the feet, the turn
 /// (radians clockwise from north, as placements).
+/// What a script did to the player's body without leaving the place (SetPos on an axis,
+/// SetAngle): New Vitas puts its body and view there.
+#[derive(Default)]
+pub struct ScriptPose {
+    pub feet: Option<glam::Vec3>,
+    /// Radians anticlockwise from east, as the view's yaw.
+    pub yaw: Option<f32>,
+    /// Radians, up positive, as the view's pitch.
+    pub pitch: Option<f32>,
+}
+
 pub struct Moved {
     pub interior: Option<u32>,
     /// The worldspace when outside (the Mojave, Freeside, The Strip, ...).
@@ -431,19 +445,47 @@ impl GameLayer {
     /// Tells the game layer where the player is: in interior `interior` or outside, at
     /// `feet` facing `yaw` (radians anticlockwise from east). Entering a cell loads it there
     /// (its scripts, its actors' AI). Returns a line when the player changed cell.
-    pub fn sync_player(&mut self, interior: Option<u32>, world: u32, feet: glam::Vec3, yaw: f32) -> (Option<String>, Option<Moved>) {
-        let GameLayer::Running(g, sync, _) = self else { return (None, None) };
+    pub fn sync_player(&mut self, interior: Option<u32>, world: u32, feet: glam::Vec3, yaw: f32, pitch: f32) -> (Option<String>, Option<Moved>, Option<ScriptPose>) {
+        let GameLayer::Running(g, sync, _) = self else { return (None, None, None) };
+        let (mut feet, mut yaw, mut pitch) = (feet, yaw, pitch);
+        let mut pose = ScriptPose::default();
         // A script moved the player since New Vitas last wrote the place (MoveTo, the
         // opening's start): New Vitas follows it (to an interior, or in the Mojave).
         if let Some(p) = g.world.peek(fnv_sim::FormId::PLAYER_REF) {
-            let (now, cell) = (p.pos, p.cell.map(|c| c.0));
+            let (now, cell, rot) = (p.pos, p.cell.map(|c| c.0), p.rot);
             let moved = match sync.written {
                 Some((w, wc)) => wc != cell || glam::Vec3::from(w).distance_squared(glam::Vec3::from(now)) > 0.01,
                 None => sync.follow,
             };
-            if moved && cell.is_some() {
+            // A script's SetAngle: the player's rotation differs from what was written (X is
+            // the view's pitch, -89 up and 89 down; Z the heading, clockwise from north).
+            if let Some((wx, wz)) = sync.written_rot {
+                if (rot[0] - wx).abs() > 1e-4 {
+                    pose.pitch = Some(-rot[0]);
+                    pitch = -rot[0];
+                }
+                if (rot[2] - wz).abs() > 1e-4 {
+                    let y = std::f32::consts::FRAC_PI_2 - rot[2];
+                    pose.yaw = Some(y);
+                    yaw = y;
+                }
+            }
+            let place = cell.and_then(|c| g.world.placed.world_of(fnv_sim::FormId(c)));
+            let same_place = match place {
+                None => interior == cell && interior.is_some(),
+                Some(w) => interior.is_none() && w.0 == world,
+            };
+            if moved && cell.is_some() && same_place && sync.follow == false {
+                // SetPos within the place the player is in: the body goes there, nothing is
+                // loaded again.
+                let to = glam::Vec3::from(now);
+                pose.feet = Some(to);
+                feet = to;
+                sync.written = Some((now, cell));
+            } else if moved && cell.is_some() {
                 sync.follow = false;
-                let world = cell.and_then(|c| g.world.placed.world_of(fnv_sim::FormId(c)));
+                sync.written_rot = Some((rot[0], rot[2]));
+                let world = place;
                 // New Vitas goes there when it has the place cooked (`World::enter`).
                 let to = match world {
                     None => Some(Moved { interior: cell, world: WASTELAND_NV, feet: glam::Vec3::from(now), rot_z: p.rot[2] }),
@@ -451,7 +493,7 @@ impl GameLayer {
                 };
                 sync.written = Some((now, cell));
                 if let Some(to) = to {
-                    return (Some(format!("Game layer: a script moved the player to {:08X} ({:.0}, {:.0}, {:.0})", cell.unwrap_or(0), now[0], now[1], now[2])), Some(to));
+                    return (Some(format!("Game layer: a script moved the player to {:08X} ({:.0}, {:.0}, {:.0})", cell.unwrap_or(0), now[0], now[1], now[2])), Some(to), None);
                 }
             }
         }
@@ -465,9 +507,11 @@ impl GameLayer {
         sync.cell = id;
         sync.written = Some((pos, id));
         // Placements turn clockwise from north.
-        crate::gamequestevents::player_pose(g, pos, std::f32::consts::FRAC_PI_2 - yaw, cell, entered);
+        crate::gamequestevents::player_pose(g, pos, std::f32::consts::FRAC_PI_2 - yaw, -pitch, cell, entered);
+        sync.written_rot = Some((-pitch, std::f32::consts::FRAC_PI_2 - yaw));
         let line = entered.then(|| format!("Game layer: the player entered cell {:08X}", id.unwrap_or(0)));
-        (line, None)
+        let pose = (pose.feet.is_some() || pose.yaw.is_some() || pose.pitch.is_some()).then_some(pose);
+        (line, None, pose)
     }
 
     pub fn answer_script_menu(&mut self, menu: u16, button: usize) -> Result<(), String> {
