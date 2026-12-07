@@ -4381,9 +4381,17 @@ impl World {
             self.skin_ratio = [1.0; 3];
             return None;
         }
-        let (tex, egt_key, cooked_face) = self.creator.facetex.get(&pre.npc)?.clone();
-        let fgts = self.creator.skin_fgts(p);
-        let key: Vec<i32> = fgts.iter().map(|x| (x * 200.0).round() as i32).collect();
+        let (tex, egt_key, listed_face) = self.creator.facetex.get(&pre.npc)?.clone();
+        // The texture the starting face's model is really drawn with: older cooks list a name
+        // no file has (`facetex`'s last field was the hash of the texture's path, not of the
+        // key its file is named after), which swapped nothing and left no body tone.
+        let cooked_face = face_model_texture(&pre.face, &listed_face)?;
+        // The face's own texture values make its skin's pattern (nose, cheeks, lips); the race's
+        // give its colour only (added whole, they put a strong red on the nose of every
+        // Caucasian starting face: their nose and cheek modes pile on the face's own).
+        let fgts = own.fgts.clone();
+        let race_fgts = self.creator.race_of(p).map(|r| r.fgts.clone()).unwrap_or_default();
+        let key: Vec<i32> = fgts.iter().chain(&race_fgts).map(|x| (x * 200.0).round() as i32).collect();
         const NAME: &str = "player_face_skin";
         if self.face_skin_key.as_ref() == Some(&(tex.clone(), key.clone())) {
             return Some((cooked_face, NAME.to_string()));
@@ -4428,6 +4436,7 @@ impl World {
         if !nvv_game::creator::egt_face(&mut rgba, w as usize, h as usize, &egt, &fgts) {
             return None;
         }
+        nvv_game::creator::egt_tone(&mut rgba, &egt, &race_fgts);
         // The body's and hands' skin follow the face's: the new face's mean colour over the
         // starting face's (their textures are cooked in that face's tone).
         let mean = |px: &[u8]| {
@@ -17181,6 +17190,26 @@ const RACE_CONFIRM_Y: f32 = 200.0;
 /// The first row shown when the cursor is on `row` of `n`.
 fn race_window(row: usize, n: usize) -> usize {
     (row + 1).saturating_sub(RACE_VISIBLE).min(n.saturating_sub(RACE_VISIBLE))
+}
+
+/// The face texture of a cooked starting-face model: `listed` when the model names it, else
+/// the texture of its biggest batch (the head).
+fn face_model_texture(model: &str, listed: &str) -> Option<String> {
+    static KNOWN: std::sync::Mutex<Option<HashMap<String, Option<String>>>> = std::sync::Mutex::new(None);
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    known
+        .get_or_insert_with(HashMap::new)
+        .entry(format!("{model}|{listed}"))
+        .or_insert_with(|| {
+            let cooked = Path::new(config::cooked_dir());
+            let mf = nvv_cooked::actors::ModelFile::from_bytes(&nvv_cooked::texpak::read_actor_file(cooked, "models", model)?).ok()?;
+            if mf.textures.iter().any(|t| t == listed) {
+                return Some(listed.to_string());
+            }
+            let head = mf.batches.iter().max_by_key(|b| b.vertices.len())?;
+            mf.textures.get(head.texture as usize).cloned()
+        })
+        .clone()
 }
 
 fn draw_race_panel(ui: &mut nvv_render::ui::Ui, c: &nvv_game::creator::Creator, m: &nvv_game::creator::RaceMenu, far: bool) {

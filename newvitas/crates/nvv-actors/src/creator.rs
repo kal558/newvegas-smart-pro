@@ -184,8 +184,11 @@ pub fn cook(actors: &ActorForms, forms: &FormStore, resolver: &Resolver, out: &m
                 let mut skin = crate::skin_of(out, &a);
                 skin.shape = a.shape_facegen(true);
                 let face = a.parts.iter().find(|q| q.role == "head:head").and_then(|h| {
-                    let fgts = a.skin_fgts(true)?;
-                    crate::face_texture(out, &h.model, h.texture.as_deref()?, &fgts)
+                    // The face's own values and the race's apart: the race gives the skin its colour.
+                    let own = a.skin_fgts(false)?;
+                    let sum = a.skin_fgts(true)?;
+                    let race: Vec<f64> = sum.iter().enumerate().map(|(i, s)| s - own.get(i).copied().unwrap_or(0.0)).collect();
+                    crate::face_texture_of(out, &h.model, h.texture.as_deref()?, &own, Some(&race))
                 });
                 if face.is_some() {
                     skin.head_mul = None;
@@ -231,7 +234,10 @@ pub fn cook(actors: &ActorForms, forms: &FormStore, resolver: &Resolver, out: &m
                     }
                     let base = h.texture.as_deref().and_then(|t| out.texture(t));
                     if let Some(base) = base {
-                        text += &format!("facetex {:08X} {base} {egt_key} {}\n", p.npc.0, face.as_deref().map_or("-".to_string(), nvv_cook::hash_name));
+                        // The cooked file's own name (the face's path names it only through the
+                        // cooker's texture table: its file is named after its key).
+                        let made = face.as_deref().and_then(|f| out.texture(f));
+                        text += &format!("facetex {:08X} {base} {egt_key} {}\n", p.npc.0, made.unwrap_or_else(|| "-".to_string()));
                     }
                 }
                 // Its race's eyes, each fitted to this face.
