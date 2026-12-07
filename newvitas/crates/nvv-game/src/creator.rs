@@ -1127,6 +1127,40 @@ pub fn egt_face(rgba: &mut [u8], w: usize, h: usize, egt: &[u8], fgts: &[f32]) -
     true
 }
 
+/// A race's skin tone from FaceGen's texture modes: the mean colour of Σ fgts × scale ×
+/// image over the whole texture, added to every texel of `rgba` (the colour, not the
+/// pattern, of the race's values: its nose, cheeks and lips are the face's own). False
+/// when the file cannot be read.
+pub fn egt_tone(rgba: &mut [u8], egt: &[u8], fgts: &[f32]) -> bool {
+    let u = |o: usize| egt.get(o..o + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+    if egt.get(..8) != Some(b"FREGT003".as_slice()) {
+        return false;
+    }
+    let (Some(rows), Some(cols), Some(sym), Some(asym)) = (u(8), u(12), u(16), u(20)) else { return false };
+    let n = rows * cols;
+    if n == 0 || rows > 4096 || cols > 4096 || egt.len() < 64 + (sym + asym) * (4 + 3 * n) {
+        return false;
+    }
+    let mut tone = [0.0f32; 3];
+    for (m, &c) in fgts.iter().enumerate().take(sym) {
+        let o = 64 + m * (4 + 3 * n);
+        let scale = f32::from_le_bytes([egt[o], egt[o + 1], egt[o + 2], egt[o + 3]]);
+        if c * scale == 0.0 {
+            continue;
+        }
+        for (k, t) in tone.iter_mut().enumerate() {
+            let sum: i64 = egt[o + 4 + k * n..o + 4 + (k + 1) * n].iter().map(|&v| i64::from(v as i8)).sum();
+            *t += c * scale * (sum as f32 / n as f32);
+        }
+    }
+    for p in rgba.chunks_exact_mut(4) {
+        for k in 0..3 {
+            p[k] = (f32::from(p[k]) + tone[k]).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -658,9 +658,23 @@ fn shape_sibling(model: &str, shape: &str, ext: &str) -> String {
 /// its mips in the cooked textures; returns the name the part's texture takes (a path the
 /// cooker's texture table knows). The same face for the same inputs is made once.
 pub(crate) fn face_texture(out: &mut Out, head_model: &str, base: &str, fgts: &[f64]) -> Option<String> {
+    face_texture_of(out, head_model, base, fgts, None)
+}
+
+/// [`face_texture`] with the race's values given apart (`race`): the face's own values make
+/// the pattern (nose, cheeks, lips), the race's only its mean colour, added whole. The race's
+/// modes laid on the face's own put a strong red on the nose of every Caucasian starting
+/// face (the character creator's, whose sum the engine's runtime skin follows: `egt_tone`).
+pub(crate) fn face_texture_of(out: &mut Out, head_model: &str, base: &str, fgts: &[f64], race: Option<&[f64]>) -> Option<String> {
     let mut key = format!("facegen|{head_model}|{base}");
     for v in fgts {
         key += &format!("|{:.4}", v);
+    }
+    if let Some(r) = race {
+        key += "|race";
+        for v in r {
+            key += &format!("|{:.4}", v);
+        }
     }
     // A path as the shapes' textures are written (`nvv_mesh::normalize_texture`).
     let path = format!("textures\\facegen\\{}.dds", short_hash(&key));
@@ -690,7 +704,22 @@ pub(crate) fn face_texture(out: &mut Out, head_model: &str, base: &str, fgts: &[
             Some(_) => fnv_dds::decode_blocks(f, w, hh, &data)?,
             None => fnv_dds::to_rgba8(f, &data)?,
         };
-        let off = egt.offset(fgts, &[]);
+        let mut off = egt.offset(fgts, &[]);
+        if let Some(r) = race {
+            let ro = egt.offset(r, &[]);
+            let n = ro.len().max(1) as f32;
+            let mut mean = [0f32; 3];
+            for o in &ro {
+                for k in 0..3 {
+                    mean[k] += o[k] / n;
+                }
+            }
+            for o in off.iter_mut() {
+                for k in 0..3 {
+                    o[k] += mean[k];
+                }
+            }
+        }
         fnv_actor::facegen::add_offset(&mut rgba, w as usize, hh as usize, &off, egt.rows, egt.columns);
         let dds = dxt::dds_dxt1(&rgba, w as usize, hh as usize);
         let name = nvv_cook::hash_name(&key);
