@@ -2945,7 +2945,13 @@ impl World {
                 * block_mult;
             // For detection: moving with the stick held, running when pushed far (never running when over-encumbered).
             self.move_sense = (want.length() > 0.15, want.length() > 0.75 && !self.mobility.overencumbered);
-            let want = if want.length() > 1.0 { want.normalize() } else { want } * nvv_phys::RUN_SPEED * pace;
+            // At the player's size (SetScale: Fallout 3's baby, `player.setscale .4` in CG01;
+            // Vault 106's shrinking hall): a smaller body moves as much slower as its view is
+            // lower, as an actor's speed goes with its scale in the original [hypothesis: Gamebryo
+            // movement scales with the reference]. Unscaled, the baby ran at an adult's 344 units
+            // a second, 2.5 times too fast for its size (user report 2026-12-07).
+            let size = self.game.player_scale();
+            let want = if want.length() > 1.0 { want.normalize() } else { want } * nvv_phys::RUN_SPEED * pace * size;
             let want = self.vats_walk.unwrap_or(want);
             self.note("player", t_mid);
             let t_walk = crate::now_us();
