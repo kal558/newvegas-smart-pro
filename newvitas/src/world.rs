@@ -2395,9 +2395,28 @@ impl World {
         }
         // The player where New Vitas has them (its cell loads there: scripts, actors' AI).
         let interior = self.inside.as_ref().map(|i| i.0);
-        let (line, moved) = self.game.sync_player(interior, self.world, self.body.pos, self.yaw);
+        let (line, moved, pose) = self.game.sync_player(interior, self.world, self.body.pos, self.yaw, self.pitch);
         if let Some(l) = line {
             crate::info!("{l}");
+        }
+        // A script's SetPos (within the place) or SetAngle: the body and the view follow.
+        if let Some(p) = pose {
+            if let Some(f) = p.feet {
+                self.body.pos = f;
+                self.body.vel = Vec3::ZERO;
+                self.body.on_ground = false;
+                self.eye = f + Vec3::new(0.0, 0.0, EYE_HEIGHT);
+                crate::info!("Game layer: a script put the player at ({:.0}, {:.0}, {:.0})", f.x, f.y, f.z);
+            }
+            if let Some(y) = p.yaw {
+                self.yaw = y;
+            }
+            if let Some(x) = p.pitch {
+                self.pitch = x.clamp(-PITCH_LIMIT, PITCH_LIMIT);
+            }
+            if p.yaw.is_some() || p.pitch.is_some() {
+                crate::info!("Game layer: a script turned the view to yaw {:.1}, pitch {:.1} degrees", self.yaw.to_degrees(), self.pitch.to_degrees());
+            }
         }
         if let Some(m) = moved {
             self.opening_wait = None;
