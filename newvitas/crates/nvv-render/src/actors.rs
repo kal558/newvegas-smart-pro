@@ -1895,50 +1895,93 @@ unsafe fn draw_model_skin(r: &mut Renderer, programs: &[(glow::Program, Uniforms
             }
         }
     }
+    // What each program last got, per group of uniforms: only this function sets them, and
+    // most of a frame's batches repeat the frame's light and their actor's matrix and bones
+    // (each batch sent all of it again: ~30 calls and the 3 KB bone palette).
+    let frame_key = {
+        let mut k = [0f32; 46];
+        k[..16].copy_from_slice(&viewproj.to_cols_array());
+        k[16..19].copy_from_slice(&camera.to_array());
+        k[19..22].copy_from_slice(&light.sun_dir.to_array());
+        k[22..25].copy_from_slice(&light.fog_col.to_array());
+        k[25] = light.fog_near;
+        k[26] = light.fog_far;
+        k[27..39].copy_from_slice(&light.grade);
+        k[39..43].copy_from_slice(&light.point);
+        k[43..46].copy_from_slice(&light.point_col.to_array());
+        k
+    };
+    let model_key = world_m.to_cols_array();
+    let mut last_program = None;
+    let no_cache = crate::no_state_cache();
     for (part, unlit, skin_kind) in items {
         let cut = matches!(part.alpha, Alpha::Test(_));
         let (program, u) = &programs[cut as usize];
-        gl.use_program(Some(*program));
-        gl.uniform_matrix_4_f32_slice(u.viewproj.as_ref(), false, &viewproj.to_cols_array());
-        gl.uniform_matrix_4_f32_slice(u.model.as_ref(), false, &world_m.to_cols_array());
-        gl.uniform_3_f32(u.camera.as_ref(), camera.x, camera.y, camera.z);
-        gl.uniform_3_f32(u.sun_dir.as_ref(), light.sun_dir.x, light.sun_dir.y, light.sun_dir.z);
-        // An unlit batch shows its texture as it is: no sun, full ambient.
-        if unlit {
-            gl.uniform_3_f32(u.sun_col.as_ref(), 0.0, 0.0, 0.0);
-            gl.uniform_3_f32(u.ambient.as_ref(), 1.0, 1.0, 1.0);
-        } else {
-            gl.uniform_3_f32(u.sun_col.as_ref(), light.sun_col.x, light.sun_col.y, light.sun_col.z);
-            gl.uniform_3_f32(u.ambient.as_ref(), light.ambient.x, light.ambient.y, light.ambient.z);
+        if last_program != Some(*program) {
+            gl.use_program(Some(*program));
+            last_program = Some(*program);
         }
-        gl.uniform_3_f32(u.fog_col.as_ref(), light.fog_col.x, light.fog_col.y, light.fog_col.z);
-        gl.uniform_1_f32(u.fog_near.as_ref(), light.fog_near);
-        gl.uniform_1_f32(u.fog_far.as_ref(), light.fog_far);
-        gl.uniform_1_i32(u.tex.as_ref(), 0);
-        crate::set_grade(gl, &u.grade, &light.grade);
-        crate::set_point(gl, &u.point, &u.point_col, light);
-        gl.uniform_4_f32_slice(u.pal.as_ref(), pal);
-        match &look.glow {
-            Some((mask, c)) => {
-                gl.uniform_4_f32(u.hl.as_ref(), mask[0], mask[1], mask[2], mask[3]);
-                gl.uniform_4_f32(u.hlcol.as_ref(), c[0], c[1], c[2], c[3]);
-            }
+        let ci = match r.actor_uniforms.iter().position(|(p, _)| p == program) {
+            Some(i) => i,
             None => {
-                gl.uniform_4_f32(u.hl.as_ref(), 0.0, 0.0, 0.0, 0.0);
-                gl.uniform_4_f32(u.hlcol.as_ref(), 0.0, 0.0, 0.0, 0.0);
+                r.actor_uniforms.push((*program, crate::ActorUniformCache::default()));
+                r.actor_uniforms.len() - 1
             }
+        };
+        let c = &mut r.actor_uniforms[ci].1;
+        if no_cache {
+            *c = Default::default();
         }
+        if c.frame != frame_key {
+            gl.uniform_matrix_4_f32_slice(u.viewproj.as_ref(), false, &frame_key[..16]);
+            gl.uniform_3_f32(u.camera.as_ref(), camera.x, camera.y, camera.z);
+            gl.uniform_3_f32(u.sun_dir.as_ref(), light.sun_dir.x, light.sun_dir.y, light.sun_dir.z);
+            gl.uniform_3_f32(u.fog_col.as_ref(), light.fog_col.x, light.fog_col.y, light.fog_col.z);
+            gl.uniform_1_f32(u.fog_near.as_ref(), light.fog_near);
+            gl.uniform_1_f32(u.fog_far.as_ref(), light.fog_far);
+            gl.uniform_1_i32(u.tex.as_ref(), 0);
+            crate::set_grade(gl, &u.grade, &light.grade);
+            crate::set_point(gl, &u.point, &u.point_col, light);
+            c.frame = frame_key;
+        }
+        if c.model != model_key {
+            gl.uniform_matrix_4_f32_slice(u.model.as_ref(), false, &model_key);
+            c.model = model_key;
+        }
+        // An unlit batch shows its texture as it is: no sun, full ambient.
+        let lit = if unlit { [0.0, 0.0, 0.0, 1.0, 1.0, 1.0] } else { [light.sun_col.x, light.sun_col.y, light.sun_col.z, light.ambient.x, light.ambient.y, light.ambient.z] };
+        if c.lit != lit {
+            gl.uniform_3_f32(u.sun_col.as_ref(), lit[0], lit[1], lit[2]);
+            gl.uniform_3_f32(u.ambient.as_ref(), lit[3], lit[4], lit[5]);
+            c.lit = lit;
+        }
+        if c.pal.as_slice() != pal {
+            gl.uniform_4_f32_slice(u.pal.as_ref(), pal);
+            c.pal.clear();
+            c.pal.extend_from_slice(pal);
+        }
+        let (hl, hlcol) = match &look.glow {
+            Some((mask, col)) => (*mask, *col),
+            None => ([0.0; 4], [0.0; 4]),
+        };
         let tint = look.tint.map_or([0.0; 4], |c| [c[0], c[1], c[2], 1.0]);
-        gl.uniform_4_f32(u.skin_tint.as_ref(), tint[0], tint[1], tint[2], tint[3]);
         let alpha_ref = match part.alpha {
             Alpha::Test(t) => t as f32 / 255.0,
             _ => -1.0,
         };
         let opacity = (1.0 - look.fade).clamp(0.0, 1.0);
-        gl.uniform_1_f32(u.opacity.as_ref(), opacity);
         // A cut-out's edge where it was, the alpha being lowered with the rest.
-        gl.uniform_1_f32(u.alpha_ref.as_ref(), if alpha_ref > 0.0 { alpha_ref * opacity } else { alpha_ref });
-        gl.uniform_1_f32(u.tex_alpha.as_ref(), 1.0);
+        let cut_ref = if alpha_ref > 0.0 { alpha_ref * opacity } else { alpha_ref };
+        let small = [hl[0], hl[1], hl[2], hl[3], hlcol[0], hlcol[1], hlcol[2], hlcol[3], tint[0], tint[1], tint[2], tint[3], opacity, cut_ref];
+        if c.small != small {
+            gl.uniform_4_f32(u.hl.as_ref(), hl[0], hl[1], hl[2], hl[3]);
+            gl.uniform_4_f32(u.hlcol.as_ref(), hlcol[0], hlcol[1], hlcol[2], hlcol[3]);
+            gl.uniform_4_f32(u.skin_tint.as_ref(), tint[0], tint[1], tint[2], tint[3]);
+            gl.uniform_1_f32(u.opacity.as_ref(), opacity);
+            gl.uniform_1_f32(u.alpha_ref.as_ref(), cut_ref);
+            gl.uniform_1_f32(u.tex_alpha.as_ref(), 1.0);
+            c.small = small;
+        }
         if opacity < 1.0 && !part.alpha.blended() {
             // See-through by script: blended over what is behind, leaving the depth as it
             // was (its own far side shows through, as a hologram's does).
@@ -1965,6 +2008,7 @@ unsafe fn draw_model_skin(r: &mut Renderer, programs: &[(glow::Program, Uniforms
         gl.bind_texture(glow::TEXTURE_2D, Some(tex));
         crate::bind_part(gl, part);
         gl.draw_elements(glow::TRIANGLES, part.index_count, part.index_type, 0);
+        crate::unbind_part(gl);
         r.stats.draws += 1;
         r.stats.triangles += part.triangles() as u64;
         tris += part.triangles() as u64;

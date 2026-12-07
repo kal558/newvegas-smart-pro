@@ -104,6 +104,8 @@ pub struct Ui {
     half_loc: Option<glow::UniformLocation>,
     vbo: glow::Buffer,
     batches: Vec<Batch>,
+    /// All batches' vertices for the one upload a frame (kept to reuse its memory).
+    joined: Vec<f32>,
     tint: Option<[f32; 3]>,
     opacity: f32,
     /// This frame's blur and double vision of the world's picture ([`Ui::screen_effect`]).
@@ -291,7 +293,7 @@ impl Ui {
             let tex = r.textures.load_mask(&r.gl, "ui cjk glyphs", atlas.width, atlas.height, &alpha);
             Cjk { atlas, tex }
         });
-        Some(Ok(Ui { fonts, strings, program: built.0, tex_loc: built.1, half_loc: built.3, vbo: built.2, batches: Vec::new(), tint: None, opacity: 1.0, screen_fx: None, screen_copy: None, buttons, button_wide, button_size: 1.0, cjk }))
+        Some(Ok(Ui { fonts, strings, program: built.0, tex_loc: built.1, half_loc: built.3, vbo: built.2, batches: Vec::new(), joined: Vec::new(), tint: None, opacity: 1.0, screen_fx: None, screen_copy: None, buttons, button_wide, button_size: 1.0, cjk }))
     }
 
     pub fn font_count(&self) -> usize {
@@ -686,22 +688,38 @@ impl Ui {
                 self.draw_screen_fx(r, fx);
             }
             let gl = &r.gl;
+            // Every batch in one upload (one buffer allocation a frame, not one a batch: mobile
+            // drivers pay for each), then a draw per batch from its offset.
+            self.joined.clear();
             for b in &self.batches {
-                let bytes: &[u8] = std::slice::from_raw_parts(b.verts.as_ptr() as *const u8, b.verts.len() * 4);
-                gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
-                gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, 24, 0);
-                gl.vertex_attrib_pointer_f32(2, 2, glow::FLOAT, false, 24, 12);
-                gl.vertex_attrib_pointer_f32(3, 4, glow::UNSIGNED_BYTE, true, 24, 20);
-                if let Some((src, dst)) = b.blend {
-                    gl.blend_func(src, dst);
+                self.joined.extend_from_slice(&b.verts);
+            }
+            let bytes: &[u8] = std::slice::from_raw_parts(self.joined.as_ptr() as *const u8, self.joined.len() * 4);
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
+            gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, 24, 0);
+            gl.vertex_attrib_pointer_f32(2, 2, glow::FLOAT, false, 24, 12);
+            gl.vertex_attrib_pointer_f32(3, 4, glow::UNSIGNED_BYTE, true, 24, 20);
+            let (mut first, mut last_blend, mut last_tex) = (0i32, None, None);
+            for b in &self.batches {
+                let blend = if let Some(f) = b.blend {
+                    f
                 } else if b.additive {
-                    gl.blend_func(glow::SRC_ALPHA, glow::ONE);
+                    (glow::SRC_ALPHA, glow::ONE)
                 } else {
-                    gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+                    (glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA)
+                };
+                if last_blend != Some(blend) {
+                    gl.blend_func(blend.0, blend.1);
+                    last_blend = Some(blend);
                 }
                 let tex = b.texture.map_or(r.textures.white(), |i| r.textures.get(i));
-                gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-                gl.draw_arrays(glow::TRIANGLES, 0, (b.verts.len() / 6) as i32);
+                if last_tex != Some(tex) {
+                    gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                    last_tex = Some(tex);
+                }
+                let count = (b.verts.len() / 6) as i32;
+                gl.draw_arrays(glow::TRIANGLES, first, count);
+                first += count;
                 r.stats.draws += 1;
             }
             gl.enable(glow::DEPTH_TEST);

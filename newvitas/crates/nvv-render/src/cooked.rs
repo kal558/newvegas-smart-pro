@@ -685,11 +685,13 @@ pub fn draw_world(
 
     // Opaque first (the plain shader keeps the GPU's hidden-surface removal), then alpha-tested
     // parts (the cutout shader) over the depth already laid down, then terrain layers and blends.
+    r.forget_state();
     for cell in near.cells.values() {
         for b in cell.batches.iter().filter(|b| is_object(b) && b.part.alpha == Alpha::Opaque && near_visible(b)) {
             r.draw(&b.part, &cell.matrix, false);
         }
     }
+    r.forget_state();
     for cell in near.cells.values() {
         for b in cell.batches.iter().filter(|b| b.tier == Tier::TerrainBase && near_visible(b)) {
             r.draw(&b.part, &cell.matrix, false);
@@ -703,6 +705,7 @@ pub fn draw_world(
         }
     };
     if let Some(lod) = lod {
+        r.forget_state();
         for sq in lod.cells.values() {
             for b in sq.batches.iter().filter(|b| is_object(b) && !is_test(b) && far_visible(b) && lod_object_shown(sq, b)) {
                 r.draw(&b.part, &sq.matrix, false);
@@ -717,6 +720,7 @@ pub fn draw_world(
             rect = [0.0; 4];
         }
         r.set_sink(rect, 2000.0);
+        r.forget_state();
         for sq in lod.cells.values() {
             for b in sq.batches.iter().filter(|b| b.tier == Tier::TerrainBase && far_visible(b)) {
                 r.draw(&b.part, &sq.matrix, false);
@@ -724,34 +728,43 @@ pub fn draw_world(
         }
         r.set_sink([0.0; 4], 0.0);
     }
+    r.forget_state();
     if let Some((sky, frame)) = env.sky {
         sky.draw(r, frame, camera, light.fog_far);
     }
+    r.forget_state();
     for cell in near.cells.values() {
         for b in cell.batches.iter().filter(|b| is_object(b) && is_test(b) && near_visible(b)) {
             r.draw(&b.part, &cell.matrix, false);
         }
     }
     if let Some(lod) = lod {
+        r.forget_state();
         for sq in lod.cells.values() {
             for b in sq.batches.iter().filter(|b| is_object(b) && is_test(b) && far_visible(b) && lod_object_shown(sq, b)) {
                 r.draw(&b.part, &sq.matrix, false);
             }
         }
     }
+    r.forget_state();
     for cell in near.cells.values() {
         for b in cell.batches.iter().filter(|b| b.tier == Tier::TerrainLayer && near_visible(b)) {
             r.draw(&b.part, &cell.matrix, true);
         }
     }
+    r.forget_state();
     if let Some((actors, place)) = env.actors {
         let inline = |job: Box<dyn FnOnce() + Send>| job();
+        let t = Instant::now();
         actors.borrow_mut().draw(r, place, viewproj, &planes, camera, light, env.seconds, env.spawn.unwrap_or(&inline));
+        r.stats.actors_ms += t.elapsed().as_secs_f32() * 1000.0;
     }
+    r.forget_state();
     if let Some(water) = env.water {
         let sky = env.sky.map_or([light.fog_col.x, light.fog_col.y, light.fog_col.z], |(_, f)| crate::sky::Sky::horizon(f));
         water.draw(r, viewproj, &planes, camera, light, &crate::water::WaterLight { sky, seconds: env.seconds });
     }
+    r.forget_state();
     for cell in near.cells.values() {
         for b in cell.batches.iter().filter(|b| is_object(b) && b.part.alpha.blended() && near_visible(b)) {
             r.draw(&b.part, &cell.matrix, false);

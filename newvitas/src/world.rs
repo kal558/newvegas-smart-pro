@@ -1144,6 +1144,7 @@ pub fn load() -> Option<World> {
     {
         r.textures.max_levels = u32::MAX;
         r.textures.gxm_direct = false;
+        crate::info!("Drawing: {}", nvv_render::draw_path());
         crate::info!("Textures: DXT {}; ASTC {}", if r.textures.s3tc { "on the GPU" } else { "not on this GPU (Mali): decoded on the CPU, a level smaller" }, if r.textures.astc { "readable" } else { "not readable" });
     }
     let blast_fx = crate::blastfx::BlastFx::load(&mut r, Path::new(config::cooked_dir()));
@@ -2191,8 +2192,8 @@ impl World {
             self.hud_check = 1.0;
             // DXT textures on a GPU without DXT: the data came from an old converter. Say so once.
             if !self.renderer.textures.s3tc && self.renderer.textures.stats.cpu_decoded > 0 && !std::mem::replace(&mut self.dxt_notice, true) {
-                crate::warn!("{} DXT textures decoded on the CPU: re-run the converter for ETC2 textures", self.renderer.textures.stats.cpu_decoded);
-                self.notices.push_back(("Old texture data: re-run the converter for full quality".into(), NOTICE_TIME * 3.0));
+                crate::warn!("{} DXT textures decoded on the CPU: this GPU cannot read DXT, so this game data is from an old converter or the cooked folder. Fix: on the PC, get the latest converter zip, run 'Convert my game.bat -SkipCook' next to your old cooked folder (or without -SkipCook to convert from the game), then DELETE ports/newvegas/gamedata on the card and copy the new gamedata folder in. See the README, 'Textures look black or blurry'.", self.renderer.textures.stats.cpu_decoded);
+                self.notices.push_back(("Old texture data: convert again. Steps in log.txt".into(), NOTICE_TIME * 3.0));
             }
             self.follow_script_equip();
             self.sync_gun_if_needed();
@@ -3556,7 +3557,7 @@ impl World {
                 }
                 let (mut light, clear) = nvv_render::sky::interior_light(i); light.ambient *= 1.5;
                 let light = pipboy_lit(self.pipboy_light, self.eye, self.blast_light, graded(light));
-                w.draw(&mut self.renderer, &viewproj, cam, &light, clear, config::SMALL_DISTANCE);
+                w.draw(&mut self.renderer, &viewproj, cam, &light, clear, config::small_distance());
                 if let Some(a) = &self.actors {
                     let planes = nvv_render::cooked::frustum_planes(&viewproj);
                     let al = pipboy_lit(self.pipboy_light, self.eye, self.blast_light, graded(lamp_lit(self.lamps.get(cell), self.body.pos, nvv_render::sky::interior_actor_light(i))));
@@ -3641,7 +3642,7 @@ impl World {
                 cam,
                 &light,
                 clear,
-                config::SMALL_DISTANCE,
+                config::small_distance(),
                 config::OBJECT_FAR,
                 &Environment {
                     sky: self.sky.as_ref().zip(sky_frame.as_ref()).filter(|_| underwater.is_none()),
@@ -3654,6 +3655,8 @@ impl World {
             Loaded::Live(s) => s.draw(&mut self.renderer, &viewproj, cam, &self.light, clear),
         }
         self.note("draw", t_draw);
+        // the actors' share of "draw" (posing and skinning them), not added to the frame twice
+        self.record("actors", self.renderer.stats.actors_ms);
         let t_body = crate::now_us();
         self.draw_body(&viewproj, cam, &light, dt);
         self.blast_fx.draw(&mut self.renderer, &viewproj, self.proj.y_axis.y * 272.0);

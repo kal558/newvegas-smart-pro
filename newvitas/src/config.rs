@@ -172,6 +172,17 @@ pub fn choose_profile(profile: Option<&str>) -> std::io::Result<()> {
 /// (150-500) to 1.8x this. 3,500 cut the worst view at Goodsprings from 461k to 307k triangles
 /// with 0.11% of the pixels changed (what goes is hidden behind houses and hills).
 pub const SMALL_DISTANCE: f32 = 3500.0;
+
+/// [`SMALL_DISTANCE`] times `NVV_DETAIL` (0.4-1, default 1): weak handhelds can draw less
+/// small and medium clutter (fewer draw calls; the big objects, terrain and LOD stay).
+pub fn small_distance() -> f32 {
+    static D: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *D.get_or_init(|| {
+        let k = std::env::var("NVV_DETAIL").ok().and_then(|v| v.trim().parse::<f32>().ok()).unwrap_or(1.0).clamp(0.4, 1.0);
+        crate::info!("Detail {k}: small objects drawn to {:.0} units", SMALL_DISTANCE * k);
+        SMALL_DISTANCE * k
+    })
+}
 /// Main-thread time per frame for streamed cells' GPU uploads.
 pub const UPLOAD_BUDGET_MS: f32 = 4.0;
 

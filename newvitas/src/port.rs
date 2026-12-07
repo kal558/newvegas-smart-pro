@@ -289,7 +289,9 @@ pub unsafe fn vglInitWithCustomThreshold(
     }
     let windowed = std::env::var_os("NVV_WINDOW").is_some();
     let pos = 0x2FFF_0000;
-    let window = (s.SDL_CreateWindow)(c"New Vegas".as_ptr(), pos, pos, 1280, 720, 0x2 | 0x4 | if windowed { 0 } else { 0x1001 });
+    // NVV_HIDDEN (PC test runs): no window on the desktop; the game still draws and screenshots.
+    let shown = if std::env::var_os("NVV_HIDDEN").is_some() { 0x8 } else { 0x4 };
+    let window = (s.SDL_CreateWindow)(c"New Vegas".as_ptr(), pos, pos, 1280, 720, 0x2 | shown | if windowed { 0 } else { 0x1001 });
     if window.is_null() {
         fatal(&format!("no window: {}", sdl_error()));
     }

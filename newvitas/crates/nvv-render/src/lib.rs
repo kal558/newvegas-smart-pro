@@ -169,6 +169,8 @@ pub struct GpuPart {
     index_type: u32,
     pub texture: Option<usize>,
     pub alpha: Alpha,
+    /// Its vertex array object, made on its first draw (GLES 3: one bind instead of ~10 calls).
+    vao: std::cell::Cell<Option<glow::VertexArray>>,
 }
 
 impl GpuPart {
@@ -280,6 +282,8 @@ pub enum SkyPaint {
 pub struct FrameStats {
     pub draws: u32,
     pub triangles: u64,
+    /// Milliseconds of the frame spent posing and drawing placed actors (inside the world draw).
+    pub actors_ms: f32,
 }
 
 pub struct Renderer {
@@ -288,6 +292,16 @@ pub struct Renderer {
     programs: [(glow::Program, Uniforms); 2],
     /// Index into `programs` of the program in use this frame.
     current: usize,
+    /// The model matrix, alpha ref and texture-alpha last set on each of `programs` (only
+    /// `draw` sets them): a batch of one cell keeps its matrix, so most draws skip the upload.
+    last_uniforms: [([f32; 16], f32, f32); 2],
+    /// Blend mode (0 off, 1 alpha, 2 add), bound texture and attribute enables as `draw` last left
+    /// them; None when other drawing may have changed them (`forget_state`).
+    known: Option<(u8, Option<glow::Texture>, bool)>,
+    /// A part's vertex array is bound (`NVV_VAO=1`): `forget_state` / `end` unbind it.
+    vao_bound: bool,
+    /// The uniforms each actor program last got (`actors::draw_model_skin`).
+    pub(crate) actor_uniforms: Vec<(glow::Program, ActorUniformCache)>,
     /// false sends every part through the cutout program (the old single shader), to compare.
     pub split_alpha: bool,
     sky: (glow::Program, SkyUniforms),
@@ -320,7 +334,7 @@ impl Renderer {
                 textures.gxm_direct = true; // full DXT mip chains through gxm_tex
                 textures.budget_bytes = 38 * 1024 * 1024;
             }
-            Ok(Renderer { gl, programs: [plain, cutout], current: 0, split_alpha: true, sky, actor_programs: None, vita, textures, stats: FrameStats::default() })
+            Ok(Renderer { gl, programs: [plain, cutout], current: 0, known: None, vao_bound: false, actor_uniforms: Vec::new(), last_uniforms: [([f32::NAN; 16], f32::NAN, f32::NAN); 2], split_alpha: true, sky, actor_programs: None, vita, textures, stats: FrameStats::default() })
         }
     }
 
@@ -364,6 +378,7 @@ impl Renderer {
                 index_type,
                 texture,
                 alpha: part.alpha.unwrap_or(Alpha::Opaque),
+                vao: Default::default(),
             })
         }
     }
@@ -379,7 +394,7 @@ impl Renderer {
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(ibo));
             let idx: Vec<u8> = indices.iter().flat_map(|i| i.to_le_bytes()).collect();
             gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, &idx, glow::STATIC_DRAW);
-            Ok(GpuPart { layout: Layout::Cooked, vbo, ibo, index_count: indices.len() as i32, index_type: glow::UNSIGNED_SHORT, texture, alpha })
+            Ok(GpuPart { layout: Layout::Cooked, vbo, ibo, index_count: indices.len() as i32, index_type: glow::UNSIGNED_SHORT, texture, alpha, vao: Default::default() })
         }
     }
 
@@ -391,6 +406,7 @@ impl Renderer {
     }
 
     pub fn begin(&mut self, viewproj: &Mat4, camera: Vec3, light: &Lighting, clear: [f32; 4]) {
+        self.forget_state();
         self.stats = FrameStats::default();
         let gl = &self.gl;
         unsafe {
@@ -449,21 +465,55 @@ impl Renderer {
                 self.current = wanted;
             }
             let u = &self.programs[wanted].1;
-            gl.uniform_matrix_4_f32_slice(u.model.as_ref(), false, &model.to_cols_array());
-            gl.uniform_1_f32(u.alpha_ref.as_ref(), alpha_ref);
-            gl.uniform_1_f32(u.tex_alpha.as_ref(), if terrain_layer { 0.0 } else { 1.0 });
-            if blend {
-                gl.enable(glow::BLEND);
-                gl.blend_func(glow::SRC_ALPHA, if additive { glow::ONE } else { glow::ONE_MINUS_SRC_ALPHA });
-                gl.depth_mask(false);
-            } else {
-                gl.disable(glow::BLEND);
-                gl.depth_mask(true);
+            if no_state_cache() {
+                self.known = None;
+                self.last_uniforms = [([f32::NAN; 16], f32::NAN, f32::NAN); 2];
+            }
+            let m = model.to_cols_array();
+            let tex_alpha = if terrain_layer { 0.0 } else { 1.0 };
+            let last = &mut self.last_uniforms[wanted];
+            if last.0 != m {
+                gl.uniform_matrix_4_f32_slice(u.model.as_ref(), false, &m);
+                last.0 = m;
+            }
+            if last.1 != alpha_ref {
+                gl.uniform_1_f32(u.alpha_ref.as_ref(), alpha_ref);
+                last.1 = alpha_ref;
+            }
+            if last.2 != tex_alpha {
+                gl.uniform_1_f32(u.tex_alpha.as_ref(), tex_alpha);
+                last.2 = tex_alpha;
+            }
+            let mode = if !blend { 0 } else if additive { 2 } else { 1 };
+            let known = self.known.get_or_insert((u8::MAX, None, false));
+            if known.0 != mode {
+                if blend {
+                    gl.enable(glow::BLEND);
+                    gl.blend_func(glow::SRC_ALPHA, if additive { glow::ONE } else { glow::ONE_MINUS_SRC_ALPHA });
+                    gl.depth_mask(false);
+                } else {
+                    gl.disable(glow::BLEND);
+                    gl.depth_mask(true);
+                }
+                known.0 = mode;
             }
             let tex = part.texture.map_or(self.textures.white(), |i| self.textures.get(i));
-            gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-            bind_part(gl, part);
-            gl.draw_elements(glow::TRIANGLES, part.index_count, part.index_type, 0);
+            if known.1 != Some(tex) {
+                gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                known.1 = Some(tex);
+            }
+            if use_vao() {
+                bind_part(gl, part);
+                gl.draw_elements(glow::TRIANGLES, part.index_count, part.index_type, 0);
+                self.vao_bound = true;
+            } else {
+                if !known.2 {
+                    enable_part_attribs(gl);
+                    known.2 = true;
+                }
+                set_part_buffers(gl, part);
+                gl.draw_elements(glow::TRIANGLES, part.index_count, part.index_type, 0);
+            }
         }
         self.stats.draws += 1;
         self.stats.triangles += (part.index_count / 3) as u64;
@@ -473,7 +523,17 @@ impl Renderer {
     /// model matrix, usually the camera's position and a scale. Call after the opaque world,
     /// so the GPU shades only the sky that shows.
     /// Makes the next `draw` switch back to the world programs (after a module used its own).
+    /// Call after drawing that sets GL state itself, before more `draw`s: they set the blend
+    /// mode, texture and attributes again instead of trusting what they last set.
+    pub fn forget_state(&mut self) {
+        self.known = None;
+        if std::mem::take(&mut self.vao_bound) {
+            unsafe { unbind_part(&self.gl) };
+        }
+    }
+
     pub(crate) fn release_program(&mut self) {
+        self.forget_state();
         self.current = usize::MAX;
     }
 
@@ -505,6 +565,7 @@ impl Renderer {
             gl.bind_texture(glow::TEXTURE_2D, Some(tex));
             bind_part(gl, part);
             gl.draw_elements(glow::TRIANGLES, part.index_count, part.index_type, 0);
+            unbind_part(gl);
             gl.depth_mask(true);
             gl.disable(glow::BLEND);
         }
@@ -515,6 +576,7 @@ impl Renderer {
     /// Lowers every vertex inside `rect` (min x, min y, max x, max y, world units) by `amount`
     /// for the draws that follow; amount 0 turns it off.
     pub fn set_sink(&mut self, rect: [f32; 4], amount: f32) {
+        self.forget_state();
         let gl = &self.gl;
         unsafe {
             for (program, u) in &self.programs {
@@ -540,6 +602,9 @@ impl Renderer {
 
     pub fn delete_part(&mut self, part: GpuPart) {
         unsafe {
+            if let Some(v) = part.vao.get() {
+                self.gl.delete_vertex_array(v);
+            }
             self.gl.delete_buffer(part.vbo);
             self.gl.delete_buffer(part.ibo);
         }
@@ -548,6 +613,7 @@ impl Renderer {
     /// Draws over the frame with its own depth (the Pip-Boy): the depth cleared, the 3D
     /// state set as [`Renderer::begin`] sets it, the colour kept.
     pub fn begin_overlay(&mut self) {
+        self.forget_state();
         let gl = &self.gl;
         unsafe {
             gl.depth_mask(true);
@@ -565,6 +631,7 @@ impl Renderer {
     }
 
     pub fn end(&mut self) {
+        self.forget_state();
         unsafe {
             self.gl.depth_mask(true);
             self.gl.disable(glow::BLEND);
@@ -635,11 +702,86 @@ impl RenderTarget {
 }
 
 /// Binds a part's buffers and its vertex layout to the four attributes.
+/// What an actor program's uniforms were last set to, by group (NaN: not yet).
+pub(crate) struct ActorUniformCache {
+    pub frame: [f32; 46],
+    pub model: [f32; 16],
+    pub lit: [f32; 6],
+    pub pal: Vec<f32>,
+    pub small: [f32; 14],
+}
+
+impl Default for ActorUniformCache {
+    fn default() -> Self {
+        ActorUniformCache { frame: [f32::NAN; 46], model: [f32::NAN; 16], lit: [f32::NAN; 6], pal: Vec::new(), small: [f32::NAN; 14] }
+    }
+}
+
+/// How world parts are drawn, for the log: vertex arrays or not, state cache or not.
+pub fn draw_path() -> &'static str {
+    match (use_vao(), no_state_cache()) {
+        (true, false) => "vertex arrays (NVV_VAO=1), state cache on",
+        (true, true) => "vertex arrays (NVV_VAO=1), state cache off",
+        (false, false) => "attribute pointers, state cache on",
+        (false, true) => "attribute pointers, state cache off (NVV_NO_STATE_CACHE)",
+    }
+}
+
+/// `NVV_NO_STATE_CACHE=1`: every draw sets all its state again (to rule the cache out).
+pub(crate) fn no_state_cache() -> bool {
+    static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *V.get_or_init(|| std::env::var_os("NVV_NO_STATE_CACHE").is_some())
+}
+
+/// Whether parts draw through vertex array objects: `NVV_VAO=1`, not on the Vita. Off by default:
+/// on the PC (Intel Arc) they were 15% slower than plain attribute pointers; the speed test tries both.
+fn use_vao() -> bool {
+    static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *V.get_or_init(|| !cfg!(target_os = "vita") && std::env::var("NVV_VAO").is_ok_and(|v| v.trim() == "1"))
+}
+
+/// Binds a part for drawing. Call [`unbind_part`] after its draw: other drawing sets its own
+/// vertex state on the default vertex array.
 pub(crate) unsafe fn bind_part(gl: &glow::Context, part: &GpuPart) {
+    if use_vao() {
+        if let Some(v) = part.vao.get() {
+            gl.bind_vertex_array(Some(v));
+            return;
+        }
+        if let Ok(v) = gl.create_vertex_array() {
+            gl.bind_vertex_array(Some(v));
+            part.vao.set(Some(v));
+            if part.layout == Layout::Actor {
+                gl.enable_vertex_attrib_array(ATTR_BONES);
+                gl.enable_vertex_attrib_array(ATTR_WEIGHTS);
+            }
+            set_part_pointers(gl, part);
+            return;
+        }
+    }
+    set_part_pointers(gl, part);
+}
+
+/// Back to the default vertex array after a [`bind_part`] draw.
+pub(crate) unsafe fn unbind_part(gl: &glow::Context) {
+    if use_vao() {
+        gl.bind_vertex_array(None);
+    }
+}
+
+unsafe fn set_part_pointers(gl: &glow::Context, part: &GpuPart) {
+    enable_part_attribs(gl);
+    set_part_buffers(gl, part);
+}
+
+unsafe fn enable_part_attribs(gl: &glow::Context) {
     gl.enable_vertex_attrib_array(ATTR_POS);
     gl.enable_vertex_attrib_array(ATTR_NRM);
     gl.enable_vertex_attrib_array(ATTR_UV);
     gl.enable_vertex_attrib_array(ATTR_COL);
+}
+
+unsafe fn set_part_buffers(gl: &glow::Context, part: &GpuPart) {
     gl.bind_buffer(glow::ARRAY_BUFFER, Some(part.vbo));
     gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(part.ibo));
     match part.layout {

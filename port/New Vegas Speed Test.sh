@@ -23,16 +23,18 @@ cd "$GAMEDIR" || exit 1
 exec > >(tee "$GAMEDIR/speedtest.txt") 2>&1
 
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
-# settings.txt: NVV_SCALE=0.75 draws fewer pixels (faster), NVV_VSYNC=0 shows the real speed
+# settings.txt: NVV_SCALE=auto fits the screen, 0.75 draws fewer pixels (faster); NVV_VSYNC=0 shows the real speed
 [ -f settings.txt ] && set -a && source ./settings.txt && set +a
 
 $ESUDO chmod a+x "$GAMEDIR/newvegas.aarch64" 2>/dev/null
 $GPTOKEYB "newvegas" &
 pm_platform_helper "$GAMEDIR/newvegas.aarch64"
 free -m
-for s in 1 1.34; do
-  echo "=== SCALE $s"
-  NVV_VSYNC=0 NVV_SCALE=$s NVV_BENCH=1 NVV_FPS=0 RUST_BACKTRACE=1 ./newvegas.aarch64
+# scale + vertex arrays: the screen's own size, then 960x544 with and without NVV_VAO
+for run in "auto 0" "1 0" "1 1"; do
+  set -- $run
+  echo "=== SCALE $1 VAO $2"
+  NVV_VSYNC=0 NVV_SCALE=$1 NVV_VAO=$2 NVV_BENCH=1 NVV_FPS=0 RUST_BACKTRACE=1 ./newvegas.aarch64
 done
 echo "exit code $?"
 free -m

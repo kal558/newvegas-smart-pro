@@ -246,6 +246,7 @@ impl Water {
                 gl.uniform_2_f32(u.uv_origin.as_ref(), frac(b.origin.x), frac(b.origin.y));
                 crate::bind_part(gl, &b.part);
                 gl.draw_elements(glow::TRIANGLES, b.part.index_count, b.part.index_type, 0);
+                crate::unbind_part(gl);
                 r.stats.draws += 1;
                 r.stats.triangles += b.part.triangles() as u64;
             }
