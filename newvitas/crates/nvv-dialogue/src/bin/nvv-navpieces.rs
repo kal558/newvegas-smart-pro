@@ -25,7 +25,9 @@ type Index = (Vec<(Key, u64, u32)>, Doors);
 fn main() {
     // The game's text in the cook's code page (nvv-cooker sets NVF_CODE_PAGE).
     nvv_cooked::text::from_env();
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // The game: --game nv|fo3, else NVV_GAME (nvv-cooker), else what the folders hold.
+    nvv_cooked::gameinfo::init_tool_args(&mut args);
     if args.len() < 4 {
         eprintln!("usage: nvv-navpieces <Data dir> <ESM schema dir> <cooked dir> <plugin>...");
         std::process::exit(2);
@@ -114,7 +116,7 @@ fn main() {
     let mut input: Vec<(&NavMeshRecord, Option<u32>, Option<Space>)> = Vec::new();
     for dx in -2..=2 {
         for dy in -2..=2 {
-            if let Some(p) = pieces.get(&(0x000D_A726, -18 + dx, dy, 0)) {
+            if let Some(p) = pieces.get(&(nvv_cooked::gameinfo::wasteland(), nvv_cooked::gameinfo::current().start_grid.0 + dx, nvv_cooked::gameinfo::current().start_grid.1 + dy, 0)) {
                 input.extend(p.iter().map(|(r, c, s)| (r, *c, *s)));
             }
         }

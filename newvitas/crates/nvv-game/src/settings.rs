@@ -140,7 +140,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            difficulty: 2, true_iron_sights: true, look: 5, invert_y: false, gyro: true, ds4: false, brightness: 5, hud_color: 0, pip_color: None,
+            difficulty: 2, true_iron_sights: true, look: 5, invert_y: false, gyro: true, ds4: false, brightness: 5, hud_color: nvv_cooked::gameinfo::current().hud_color, pip_color: None,
             hud_opacity: 100, crosshair: true, subtitles: true, dialogue_subtitles: true,
             save_on_travel: true, save_on_wait: true, save_on_rest: true, volumes: [100; Volume::ALL.len()],
         }

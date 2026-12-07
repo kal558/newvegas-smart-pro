@@ -24,8 +24,11 @@ use fnv_sim::FormId;
 
 /// The player (NPC_ and its reference).
 const PLAYER: (u32, u32) = (0x0000_0007, 0x0000_0014);
-/// `VaultSuit21` and `PipBoy` (ARMO, FalloutNV.esm).
-const WORN: [u32; 2] = [0x0010_4184, 0x0001_5038];
+/// The vault suit and `PipBoy` (ARMO): `VaultSuit21` of New Vegas, `VaultSuit101` of Fallout 3
+/// (the game's profile).
+fn worn() -> [u32; 2] {
+    nvv_cooked::gameinfo::current().worn
+}
 
 /// The shapes of an outfit's upper body shown in first person, a Pip-Boy worn.
 fn arms_shape(name: &str) -> bool {
@@ -40,7 +43,7 @@ fn whole_shape(name: &str) -> bool {
 /// The player's left hand as first person shows it (the race's hand, its skin), for the
 /// open Pip-Boy's arm (`--pipboy`), which has the Pip-Boy and the forearm but no hand.
 pub fn left_hand_parts(actors: &ActorForms, resolver: &Resolver, out: &mut Out) -> Vec<PartSpec> {
-    let worn: Vec<FormId> = WORN.iter().map(|&f| FormId(f)).collect();
+    let worn: Vec<FormId> = worn().iter().map(|&f| FormId(f)).collect();
     let Ok(a) = resolver.resolve_wearing(FormId(PLAYER.0), FormId(PLAYER.1), Some(&worn)) else { return Vec::new() };
     let skin = crate::skin_of(out, &a);
     let present: std::collections::HashSet<String> = a.parts.iter().filter_map(|p| first_person::first_person_variant(&p.model)).filter(|v| out.vfs.read(v).is_some()).collect();
@@ -57,7 +60,7 @@ pub fn left_hand_parts(actors: &ActorForms, resolver: &Resolver, out: &mut Out) 
 /// and the skin under them, the left hand): the open Pip-Boy's arm, which held the Pip-Boy
 /// and the hand alone, the forearm behind it missing (2026-11-29).
 pub fn arm_parts(actors: &ActorForms, resolver: &Resolver, out: &mut Out) -> Vec<PartSpec> {
-    let worn: Vec<FormId> = WORN.iter().map(|&f| FormId(f)).collect();
+    let worn: Vec<FormId> = worn().iter().map(|&f| FormId(f)).collect();
     let Ok(a) = resolver.resolve_wearing(FormId(PLAYER.0), FormId(PLAYER.1), Some(&worn)) else { return Vec::new() };
     let skin = crate::skin_of(out, &a);
     let present: std::collections::HashSet<String> = a.parts.iter().filter_map(|p| first_person::first_person_variant(&p.model)).filter(|v| out.vfs.read(v).is_some()).collect();
@@ -88,7 +91,7 @@ pub fn arm_parts(actors: &ActorForms, resolver: &Resolver, out: &mut Out) -> Vec
 /// as `look` (a Reflectron face: its race, sex and skin), as a cooked model of the first-person
 /// skeleton; `tag` tells the looks apart in the model's name.
 pub fn arms_model(actors: &ActorForms, resolver: &Resolver, out: &mut Out, look: &fnv_actor::resolve::Look, tag: &str) -> Option<String> {
-    let worn: Vec<FormId> = WORN.iter().map(|&f| FormId(f)).collect();
+    let worn: Vec<FormId> = worn().iter().map(|&f| FormId(f)).collect();
     let a = resolver.resolve_as(FormId(PLAYER.0), FormId(PLAYER.1), Some(&worn), Some(look)).ok()?;
     let skin = crate::skin_of(out, &a);
     let present: std::collections::HashSet<String> = a.parts.iter().filter_map(|p| first_person::first_person_variant(&p.model)).filter(|v| out.vfs.read(v).is_some()).collect();
@@ -130,7 +133,7 @@ pub fn weapon_addon_layer(actors: &ActorForms, resolver: &Resolver, out: &mut Ou
     if !first_person::wears_weapon_addons(w) {
         return None;
     }
-    let mut worn: Vec<FormId> = WORN.iter().map(|&f| FormId(f)).collect();
+    let mut worn: Vec<FormId> = worn().iter().map(|&f| FormId(f)).collect();
     worn.push(FormId(weapon));
     let a = resolver.resolve_wearing(FormId(PLAYER.0), FormId(PLAYER.1), Some(&worn)).ok()?;
     let skin = crate::skin_of(out, &a);
@@ -160,7 +163,7 @@ pub fn cook(lo: &LoadOrder, schema: &Schema, actors: &ActorForms, resolver: &Res
     let w = combat.weapons.get(&wid).ok_or_else(|| format!("{edid} is not a weapon"))?;
     let prefix = w.anim_type.as_deref().and_then(AnimType::from_name).map_or("1hp", |a| a.prefix());
 
-    let worn: Vec<FormId> = WORN.iter().map(|&f| FormId(f)).collect();
+    let worn: Vec<FormId> = worn().iter().map(|&f| FormId(f)).collect();
     let a = resolver.resolve_wearing(FormId(PLAYER.0), FormId(PLAYER.1), Some(&worn)).map_err(|e| format!("player: {e:?}"))?;
     let skin = crate::skin_of(out, &a);
     // Which `…1st.nif` variants exist (the archive reader needs `&mut`).
@@ -238,7 +241,7 @@ pub fn cook_body(lo: &LoadOrder, schema: &Schema, resolver: &Resolver, out: &mut
     let wid = combat.by_edid(edid).ok_or_else(|| format!("no form {edid}"))?;
     let w = combat.weapons.get(&wid).ok_or_else(|| format!("{edid} is not a weapon"))?;
     let prefix = w.anim_type.as_deref().and_then(AnimType::from_name).map_or("1hp", |a| a.prefix());
-    let worn: Vec<FormId> = WORN.iter().map(|&f| FormId(f)).collect();
+    let worn: Vec<FormId> = worn().iter().map(|&f| FormId(f)).collect();
     let a = resolver.resolve_wearing(FormId(PLAYER.0), FormId(PLAYER.1), Some(&worn)).map_err(|e| format!("player: {e:?}"))?;
     let skin = crate::skin_of(out, &a);
     let parts: Vec<PartSpec> = a

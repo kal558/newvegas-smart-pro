@@ -26,7 +26,7 @@ fn fort_consoles_read_the_button_while_the_vita_menu_is_open() {
         game.world.add_item(FormId::PLAYER_REF, chip, 1).unwrap();
         game.start_quest(house);
         game.set_objective(house, 30, Some(true), None);
-        gamequestevents::player_pose(&mut game, console.pos, 0.0, console.cell, true);
+        gamequestevents::player_pose(&mut game, console.pos, 0.0, 0.0, console.cell, true);
         game.activate(FormId::PLAYER_REF, console.id, ActMode::Hand).unwrap();
         assert_eq!(game.menu, Some(menus::MESSAGE));
         let front = game.boxes[0];
@@ -69,7 +69,7 @@ fn cell_arrival_and_credits_follow_the_original_script_events() {
     apply_now(&mut game, &mut Applier::default(), &action).unwrap();
     assert!(game.present(ranger.id));
     // OnLoad would disable the ranger if it still saw the player's previous cell.
-    gamequestevents::player_pose(&mut game, ranger.pos, 0.0, Some(bunker), true);
+    gamequestevents::player_pose(&mut game, ranger.pos, 0.0, 0.0, Some(bunker), true);
     assert_eq!(game.world.peek(FormId::PLAYER_REF).unwrap().cell, Some(bunker));
     assert!(game.present(ranger.id), "OnLoad must see the player already in the bunker");
 

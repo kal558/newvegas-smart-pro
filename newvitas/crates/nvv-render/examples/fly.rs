@@ -1366,7 +1366,7 @@ Stimpak 4")),
         let feet = Vec3::new(eye.x, eye.y, world.height_at(eye.x, eye.y).unwrap_or(eye.z));
         for m in pip.markers.clone() {
             if std::env::var("NVV_PIPBOY_ALL").is_ok() || m.pos.truncate().distance(feet.truncate()) < 20000.0 {
-                pip.discover(nvv_game::pipboy::MOJAVE, m.pos);
+                pip.discover(nvv_game::pipboy::wasteland(), m.pos);
             }
         }
         pip.art = Art::load(&mut r, &dir);

@@ -57,7 +57,9 @@ fn mib(b: usize) -> f64 {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // The game: --game nv|fo3, else NVV_GAME (nvv-cooker), else what the folders hold.
+    nvv_cooked::gameinfo::init_tool_args(&mut args);
     if args.len() < 3 {
         eprintln!("usage: nvv-aiprobe <Data dir> <ESM schema dir> <plugin>...");
         std::process::exit(2);
@@ -230,7 +232,7 @@ fn main() {
     }
     step("game, new game, VCG01 200");
     // Goodsprings: the 5 x 5 cells around (-18, 0) of WastelandNV.
-    let wasteland = fnv_sim::FormId(0x000DA726);
+    let wasteland = fnv_sim::FormId(nvv_cooked::gameinfo::wasteland());
     let (cx, cy) = (-18i32, 0i32);
     let center = [cx as f32 * 4096.0 + 2048.0, cy as f32 * 4096.0 + 2048.0, 0.0];
     let mut cells = std::collections::BTreeSet::new();

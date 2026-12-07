@@ -1,10 +1,11 @@
 //! nvv-cooker: makes New Vitas's cooked data from the player's own copy of Fallout: New Vegas
+//! or Fallout 3 (the game is found from the Data folder: its master plugin)
 //! (Steam, GOG or the Epic Games Store), for copying to the Vita's `ux0:data/newvitas/cooked`. It finds the game,
 //! picks the load order from the plugins there, and runs every cook step in order (the list in
 //! `steps.txt`, built in; the tools are the executables next to this one). The game's files are
 //! only read. A finished step is not run again: a cook cut short goes on where it stopped.
 //!
-//! Usage: nvv-cooker [--game <Fallout New Vegas folder or its Data>] [--out <folder>]
+//! Usage: nvv-cooker [--game <nv|fo3 | Fallout New Vegas or Fallout 3 folder or its Data>] [--out <folder>]
 //!                   [--from <step>] [--only <step>] [--steps <file>] [--list]
 //!                   [--profile <name> --mods <a.esp,b.esm,...>] [--code-page <1252|1251|1250|936>]
 //!                   [--card <X:> | --copy | --no-copy]
@@ -37,25 +38,11 @@ mod logic;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use nvv_cooked::gameinfo::GameInfo;
 use std::time::Instant;
 
 /// The steps, built in (`--steps` reads another list).
 const STEPS: &str = include_str!("steps.txt");
-
-/// The plugins New Vitas plays, in their load order: the game, its add-ons, the packs. Only
-/// `FalloutNV.esm` is required; the others are used when the copy has them.
-const LOAD_ORDER: [&str; 10] = [
-    "FalloutNV.esm",
-    "DeadMoney.esm",
-    "HonestHearts.esm",
-    "OldWorldBlues.esm",
-    "LonesomeRoad.esm",
-    "GunRunnersArsenal.esm",
-    "ClassicPack.esm",
-    "MercenaryPack.esm",
-    "TribalPack.esm",
-    "CaravanPack.esm",
-];
 
 /// About how much room the cooked folder takes (bytes), and the work files besides.
 const ROOM_NEEDED: u64 = 14 << 30;
@@ -103,17 +90,33 @@ fn main() {
         return;
     }
     println!("New Vitas cooker {}", env!("CARGO_PKG_VERSION"));
-    println!("It reads your own copy of Fallout: New Vegas and writes the data the Vita needs.");
+    println!("It reads your own copy of Fallout: New Vegas or Fallout 3 and writes the data the handheld needs.");
     println!("Nothing of the game is in New Vitas: this is made from your copy, for your own use.\n");
 
     // The game.
-    let data = match opt("--game") {
-        Some(g) => data_dir(Path::new(&g)).unwrap_or_else(|| fail(&format!("no FalloutNV.esm under {g} (give the game's folder or its Data folder)"))),
-        None => find_game().unwrap_or_else(|| fail("Fallout: New Vegas was not found (Steam, GOG or Epic Games). Give its folder: nvv-cooker --game \"C:\\...\\Fallout New Vegas\"")),
+    // `--game nv|fo3` names the game (found where it is installed); a folder is the game's
+    // folder or its Data folder, the game being the one whose master plugin is there. With
+    // neither, New Vegas is looked for first, then Fallout 3.
+    let wanted = opt("--game");
+    let kind = wanted.as_deref().and_then(GameInfo::parse);
+    let (data, game) = match (&wanted, kind) {
+        (Some(p), None) => [GameInfo::nv(), GameInfo::fo3()]
+            .into_iter()
+            .find_map(|g| data_dir(Path::new(p), g).map(|d| (d, g)))
+            .unwrap_or_else(|| fail(&format!("no {} or {} under {p} (give the game's folder or its Data folder)", GameInfo::nv().esm_name, GameInfo::fo3().esm_name))),
+        (_, Some(g)) => find_game(g).map(|d| (d, g)).unwrap_or_else(|| fail(&format!("{} was not found (Steam, GOG or Epic Games). Give its folder: nvv-cooker --game \"C:\\...\\{}\"", g.title, g.steam_dirs[0]))),
+        (None, None) => [GameInfo::nv(), GameInfo::fo3()]
+            .into_iter()
+            .find_map(|g| find_game(g).map(|d| (d, g)))
+            .unwrap_or_else(|| fail("Fallout: New Vegas or Fallout 3 was not found (Steam, GOG or Epic Games). Give its folder: nvv-cooker --game \"C:\\...\\Fallout New Vegas\"")),
     };
+    // Every tool this runs works for the same game.
+    GameInfo::set(game);
+    std::env::set_var("NVV_GAME", game.id);
+    println!("{}", game.title);
     println!("Game: {}", data.display());
-    let base: Vec<&str> = LOAD_ORDER.iter().copied().filter(|p| data.join(p).is_file()).collect();
-    let missing: Vec<&str> = LOAD_ORDER.iter().copied().filter(|p| !base.contains(p)).collect();
+    let base: Vec<&str> = game.load_order.iter().copied().filter(|p| data.join(p).is_file()).collect();
+    let missing: Vec<&str> = game.load_order.iter().copied().filter(|p| !base.contains(p)).collect();
     // A mod profile: the plugins after the game's own.
     let profile = opt("--profile").map(|n| profile_name(&n).unwrap_or_else(|| fail(&format!("the profile name {n:?} must be 1-24 letters, digits, - or _"))));
     let mods = opt("--mods").map(|m| mod_list(&data, &base, &m)).unwrap_or_default();
@@ -162,6 +165,8 @@ fn main() {
     };
     let out = PathBuf::from(opt("--out").unwrap_or_else(|| default_out.to_string_lossy().into_owned()));
     std::fs::create_dir_all(&out).unwrap_or_else(|e| fail(&format!("cannot make {}: {e}", out.display())));
+    // Which game this cook is of: the game reads it first (`nvv_cooked::gameinfo`).
+    std::fs::write(out.join(nvv_cooked::gameinfo::FILE), game.game_txt()).unwrap_or_else(|e| fail(&format!("cannot write {}: {e}", nvv_cooked::gameinfo::FILE)));
     // What the Vita's Mods screen shows of it.
     if let Some(p) = &profile {
         let text = format!("name {p}
@@ -210,7 +215,8 @@ mods {}
             .replace("{esm}", &schemas.join("fnv").to_string_lossy())
             .replace("{nif}", &schemas.join("nif").to_string_lossy())
             .replace("{out}", &out.to_string_lossy())
-            .replace("{logic}", &logic_dir.to_string_lossy())]
+            .replace("{logic}", &logic_dir.to_string_lossy())
+            .replace("{weapon}", game.test_weapon)]
     };
 
     let total = Instant::now();
@@ -247,9 +253,9 @@ mods {}
         note(&mut log, &format!("== step {} ({} {})", s.name, s.tool, args.join(" ")));
         let t = Instant::now();
         let ok = if s.tool == "@achievements" {
-            let res = achievements::schema_file(&steam_dirs())
+            let res = achievements::schema_file(&steam_dirs(), game.steam_app)
                 .ok_or_else(|| "Steam's copy of the game's achievement list is not on this PC".to_string())
-                .and_then(|f| achievements::write(&f, &out));
+                .and_then(|f| achievements::write(&f, &out, game.steam_app));
             match res {
                 Ok(l) => {
                     println!("  {l}");
@@ -364,7 +370,7 @@ fn plugin_masters(path: &Path) -> Result<Vec<String>, String> {
     let mut head = [0u8; 24];
     f.read_exact(&mut head).map_err(|e| e.to_string())?;
     if &head[..4] != b"TES4" {
-        return Err("not a Fallout: New Vegas plugin (no TES4 header)".into());
+        return Err("not a Fallout plugin (no TES4 header)".into());
     }
     let size = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
     let mut body = vec![0u8; size];
@@ -639,20 +645,20 @@ fn code_page(given: Option<String>, data: &Path, plugins: &[&str]) -> fnv_util::
 }
 
 /// The Data folder of a game folder (or the Data folder itself).
-fn data_dir(p: &Path) -> Option<PathBuf> {
-    [p.to_path_buf(), p.join("Data")].into_iter().find(|d| d.join("FalloutNV.esm").is_file())
+fn data_dir(p: &Path, game: &GameInfo) -> Option<PathBuf> {
+    [p.to_path_buf(), p.join("Data")].into_iter().find(|d| d.join(game.esm_name).is_file())
 }
 
 /// The game where Steam, GOG or the Epic Games Store put it: the install's registry keys,
 /// else Steam's libraries, else the Epic Games launcher's installs.
-fn find_game() -> Option<PathBuf> {
-    find_game_registry_or_steam().or_else(find_game_epic)
+fn find_game(game: &GameInfo) -> Option<PathBuf> {
+    find_game_registry_or_steam(game).or_else(|| find_game_epic(game))
 }
 
 /// The Epic Games Store's copy: each game the launcher installed has a manifest
 /// (`%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests\*.item`, JSON) naming its
-/// `InstallLocation`; the one with FalloutNV.esm is the game. Else its usual folders.
-fn find_game_epic() -> Option<PathBuf> {
+/// `InstallLocation`; the one with the game's master plugin is the game. Else its usual folders.
+fn find_game_epic(game: &GameInfo) -> Option<PathBuf> {
     let program_data = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
     let manifests = program_data.join("Epic").join("EpicGamesLauncher").join("Data").join("Manifests");
     if let Ok(dir) = std::fs::read_dir(&manifests) {
@@ -662,7 +668,7 @@ fn find_game_epic() -> Option<PathBuf> {
                 continue;
             }
             let Ok(text) = std::fs::read_to_string(&p) else { continue };
-            if let Some(d) = json_string(&text, "InstallLocation").and_then(|loc| data_dir(Path::new(&loc))) {
+            if let Some(d) = json_string(&text, "InstallLocation").and_then(|loc| data_dir(Path::new(&loc), game)) {
                 return Some(d);
             }
         }
@@ -670,8 +676,8 @@ fn find_game_epic() -> Option<PathBuf> {
     let drives = ["C", "D", "E", "F"];
     for drive in drives {
         for sub in [r"Program Files\Epic Games", "Epic Games"] {
-            for name in ["FalloutNewVegas", "Fallout New Vegas", "FalloutNV"] {
-                if let Some(d) = data_dir(&PathBuf::from(format!(r"{drive}:\{sub}\{name}"))) {
+            for name in game.epic_dirs.iter().copied() {
+                if let Some(d) = data_dir(&PathBuf::from(format!(r"{drive}:\{sub}\{name}")), game) {
                     return Some(d);
                 }
             }
@@ -707,15 +713,9 @@ fn json_string(text: &str, key: &str) -> Option<String> {
 }
 
 /// The game where Steam or GOG put it: the install's registry keys, else Steam's libraries.
-fn find_game_registry_or_steam() -> Option<PathBuf> {
-    let keys = [
-        (r"HKLM\SOFTWARE\WOW6432Node\Bethesda Softworks\FalloutNV", "Installed Path"),
-        (r"HKLM\SOFTWARE\Bethesda Softworks\FalloutNV", "Installed Path"),
-        (r"HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\1454587428", "path"),
-        (r"HKLM\SOFTWARE\GOG.com\Games\1454587428", "path"),
-    ];
-    for (key, value) in keys {
-        if let Some(d) = reg_value(key, value).and_then(|p| data_dir(Path::new(&p))) {
+fn find_game_registry_or_steam(game: &GameInfo) -> Option<PathBuf> {
+    for (key, value) in game.registry.iter().copied() {
+        if let Some(d) = reg_value(key, value).and_then(|p| data_dir(Path::new(&p), game)) {
             return Some(d);
         }
     }
@@ -730,8 +730,10 @@ fn find_game_registry_or_steam() -> Option<PathBuf> {
             }
         }
         for lib in libraries {
-            if let Some(d) = data_dir(&lib.join("steamapps").join("common").join("Fallout New Vegas")) {
-                return Some(d);
+            for name in game.steam_dirs.iter().copied() {
+                if let Some(d) = data_dir(&lib.join("steamapps").join("common").join(name), game) {
+                    return Some(d);
+                }
             }
         }
     }
@@ -811,12 +813,12 @@ mod tests {
     /// Dead Money names FalloutNV.esm as its master (run where the game is installed).
     #[test]
     fn reads_a_plugins_masters() {
-        let Some(game) = find_game() else { return };
+        let Some(game) = find_game(GameInfo::nv()) else { return };
         let dm = game.join("Data/DeadMoney.esm");
         if !dm.is_file() {
             return;
         }
-        assert_eq!(plugin_masters(&dm).unwrap(), vec!["FalloutNV.esm".to_string()]);
+        assert_eq!(plugin_masters(&dm).unwrap(), vec![GameInfo::nv().esm_name.to_string()]);
         assert!(profile_name("My_Mods-1").is_some() && profile_name("").is_none() && profile_name("a b").is_none());
     }
 }

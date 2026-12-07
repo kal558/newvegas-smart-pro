@@ -28,8 +28,12 @@ use std::path::{Path, PathBuf};
 
 /// The death's sting, SOUN MUSDeath (`fx\mus\mus_death.wav`).
 const MUS_DEATH: u32 = 0x0007_8595;
-const WASTELAND_NV: u32 = 0x000D_A726;
-const GOODSPRINGS: (i32, i32) = (-18, 0);
+use nvv_cooked::gameinfo::{current as game_info, wasteland as root_world};
+
+/// The cell the new game starts in (Goodsprings, Vault 101).
+fn start_grid() -> (i32, i32) {
+    game_info().start_grid
+}
 const SCE_CTRL_LTRIGGER: u32 = 0x0000_0100;
 const SCE_CTRL_RTRIGGER: u32 = 0x0000_0200;
 const SCE_CTRL_SELECT: u32 = 0x0000_0001;
@@ -64,13 +68,6 @@ const NIGHT_VISION_GRADE: [f32; 12] = [
     0.22, 1.15, 0.14,
     0.04, 0.28, 0.08,
     0.0, 0.03, 0.0,
-];
-
-/// Places CIRCLE jumps between (world x, y, heading): Goodsprings, and Boulder Beach on Lake
-/// Mead looking north over the water (cooked separately, `--center 13,9 --radius 5`).
-const PLACES: [(&str, f32, f32, f32); 2] = [
-    ("Goodsprings", -18.0 * 4096.0 + 2048.0, 300.0, std::f32::consts::FRAC_PI_2),
-    ("Lake Mead (Boulder Beach)", 53248.0, 38912.0, std::f32::consts::FRAC_PI_2),
 ];
 
 enum Loaded {
@@ -129,7 +126,7 @@ pub struct World {
     seconds: f32,
     /// Index into `places` of the last jump.
     place: usize,
-    /// Where CIRCLE jumps: the map markers from `places.txt` (name, x, y), else PLACES.
+    /// Where CIRCLE jumps: the map markers from `places.txt` (name, x, y), else the game's places.
     places: Vec<(String, f32, f32)>,
     interiors: Option<InteriorData>,
     /// The Mojave's climate (sunrise, sunset, weathers) kept while another worldspace's is
@@ -1027,7 +1024,7 @@ fn load_lod(r: &mut Renderer, start: Vec3) -> Option<CookedWorld> {
         crate::warn!("World: no distant LOD in {}/lod (cook it with nvv-cook --lod)", config::cooked_dir());
         return None;
     }
-    let mut l = CookedWorld::new_lod(Path::new(config::cooked_dir()), WASTELAND_NV, lod_stream());
+    let mut l = CookedWorld::new_lod(Path::new(config::cooked_dir()), root_world(), lod_stream());
     let t = crate::now_us();
     while !l.settled(start) {
         l.update(r, start, &spawn_job);
@@ -1087,9 +1084,9 @@ fn load_streamed(r: &mut Renderer, start: Vec3, world: u32) -> CookedWorld {
 
 fn load_live(r: &mut Renderer) -> Option<Scene> {
     let dir = PathBuf::from(config::GAME_DATA_DIR);
-    let plugins: Vec<&str> = crate::formats::LOAD_ORDER.iter().copied().filter(|p| dir.join(p).exists()).collect();
-    if plugins.first() != Some(&"FalloutNV.esm") {
-        crate::warn!("World: no cooked cells in {} and no FalloutNV.esm in {}", config::cooked_dir(), config::GAME_DATA_DIR);
+    let plugins: Vec<&str> = game_info().load_order.iter().copied().filter(|p| dir.join(p).exists()).collect();
+    if plugins.first() != Some(&game_info().esm_name) {
+        crate::warn!("World: no cooked cells in {} and no {} in {}", config::cooked_dir(), game_info().esm_name, config::GAME_DATA_DIR);
         return None;
     }
     let t = crate::now_us();
@@ -1115,7 +1112,7 @@ fn load_live(r: &mut Renderer) -> Option<Scene> {
         (crate::now_us() - t) as f32 / 1000.0
     );
     let t = crate::now_us();
-    let scene = Scene::load_block(r, &store, &mut vfs, &schema, WASTELAND_NV, GOODSPRINGS, config::SCENE_RADIUS, config::SKIP_MIPS);
+    let scene = Scene::load_block(r, &store, &mut vfs, &schema, root_world(), start_grid(), config::SCENE_RADIUS, config::SKIP_MIPS);
     let s = &scene.stats;
     let ms = (crate::now_us() - t) as f32 / 1000.0;
     let line = format!(
@@ -1179,9 +1176,8 @@ pub fn load() -> Option<World> {
     let menu_art = MenuArt::load(&mut r);
     let mut loading_art = LoadingArt::load(&mut r);
     loading_art.pick(&mut r, (crate::now_us() / 1000) as usize);
-    loading_screen(&mut r, ui.as_mut(), &menu_art, &mut loading_art, "Loading the Mojave...", 0.05);
-    let cx = GOODSPRINGS.0 as f32 * 4096.0 + 2048.0;
-    let cy = GOODSPRINGS.1 as f32 * 4096.0 + 300.0;
+    loading_screen(&mut r, ui.as_mut(), &menu_art, &mut loading_art, &format!("Loading {}...", game_info().region), 0.05);
+    let (cx, cy) = game_info().start_xy();
     // The saved game, unless L is held at boot (a new game; the save is kept until the next).
     let mut pad = sys::SceCtrlData::default();
     unsafe { sys::sceCtrlPeekBufferPositive(0, &mut pad, 1) };
@@ -1194,7 +1190,7 @@ pub fn load() -> Option<World> {
     // (The plain game's only: a mod profile never had the single save of before.)
     let old_save = if config::active_profile().is_none() { nvv_game::save::SaveGame::read(&Path::new(config::DATA_DIR).join("save.txt")) } else { None };
     if let Some(old) = old_save {
-        let meta = nvv_game::saves::Meta { kind: nvv_game::saves::Kind::Auto, name: "Courier".into(), level: old.xp.map_or(1, |x| x.1), place: String::new(), hour: old.hour, played: 0.0, written: nvv_game::saves::now_secs() };
+        let meta = nvv_game::saves::Meta { kind: nvv_game::saves::Kind::Auto, name: game_info().default_name.into(), level: old.xp.map_or(1, |x| x.1), place: String::new(), hour: old.hour, played: 0.0, written: nvv_game::saves::now_secs() };
         if nvv_game::saves::migrate(&saves_dir, Path::new(config::DATA_DIR), meta) {
             crate::info!("Saves: the save of before is now the autosave");
         }
@@ -1216,17 +1212,17 @@ pub fn load() -> Option<World> {
     // An interior's save comes back out near where the player last was in the Mojave; one
     // in another worldspace, there.
     let cooked_worlds = nvv_cooked::worlds::load(Path::new(config::cooked_dir()));
-    let (cx, cy, start_world) = save.as_ref().map_or((cx, cy, WASTELAND_NV), |s| match s.place {
-        Place::Exterior(w) if w != WASTELAND_NV && cooked_worlds.iter().any(|c| c.id == w) => (s.pos.x, s.pos.y, w),
-        Place::Exterior(_) => (s.pos.x, s.pos.y, WASTELAND_NV),
-        Place::Interior(_) => (s.outside.x, s.outside.y, WASTELAND_NV),
+    let (cx, cy, start_world) = save.as_ref().map_or((cx, cy, root_world()), |s| match s.place {
+        Place::Exterior(w) if w != root_world() && cooked_worlds.iter().any(|c| c.id == w) => (s.pos.x, s.pos.y, w),
+        Place::Exterior(_) => (s.pos.x, s.pos.y, root_world()),
+        Place::Interior(_) => (s.outside.x, s.outside.y, root_world()),
     });
     let scene = if nvv_render::cooked::available(Path::new(config::cooked_dir())) {
         let w = load_streamed(&mut r, Vec3::new(cx, cy, 0.0), start_world);
         if w.stats.resident == 0 {
             Loaded::Live(load_live(&mut r)?)
         } else {
-            let lod = if start_world == WASTELAND_NV { load_lod(&mut r, Vec3::new(cx, cy, 0.0)) } else { None };
+            let lod = if start_world == root_world() { load_lod(&mut r, Vec3::new(cx, cy, 0.0)) } else { None };
             Loaded::Streamed(w, lod)
         }
     } else {
@@ -1305,7 +1301,7 @@ pub fn load() -> Option<World> {
             None
         }
     };
-    loading_screen(&mut r, ui.as_mut(), &menu_art, &mut loading_art, "Loading the people of the Mojave...", 0.6);
+    loading_screen(&mut r, ui.as_mut(), &menu_art, &mut loading_art, &format!("Loading the people of {}...", game_info().region), 0.6);
     let ground = scene.height_at(cx, cy).unwrap_or(8400.0);
     let light = Lighting { fog_near: config::FOG_NEAR, fog_far: config::FOG_FAR, ..Lighting::default() };
     let settings = nvv_game::settings::Settings::load(&Path::new(config::DATA_DIR).join("settings.txt"));
@@ -2012,10 +2008,10 @@ pub fn load() -> Option<World> {
         last_enemy_dt: None,
         cross_hostile: false,
         combat: nvv_game::combat::Combat::new(),
-        start: Vec3::new(GOODSPRINGS.0 as f32 * 4096.0 + 2048.0, GOODSPRINGS.1 as f32 * 4096.0 + 300.0, 8400.0),
+        start: Vec3::new(game_info().start_xy().0, game_info().start_xy().1, game_info().start_z),
         walking: true,
         body: nvv_phys::Character::new(Vec3::new(cx, cy, ground)),
-        collision: nvv_phys::CollisionWorld::new(Path::new(config::cooked_dir()), nvv_phys::Space::Exterior(WASTELAND_NV)),
+        collision: nvv_phys::CollisionWorld::new(Path::new(config::cooked_dir()), nvv_phys::Space::Exterior(root_world())),
         land_on_ground: false,
     };
     w.arm_hostiles();
@@ -2030,7 +2026,7 @@ pub fn load() -> Option<World> {
         );
         w.weather_sys = Some(nvv_game::weather::Weather::new(regions, (crate::now_us() & 0xFFFF_FFFF) as u32));
     }
-    if w.world != WASTELAND_NV {
+    if w.world != root_world() {
         let at = w.world;
         w.apply_climate(at);
     }
@@ -2142,7 +2138,7 @@ impl World {
             match crate::port::bench_step() {
                 #[cfg(windows)]
                 1 | 2 if crate::port::touring() => self.tour_frame(),
-                1 => self.enter(Place::Exterior(WASTELAND_NV), Vec3::new(-71680.0, 300.0, 8248.0), 0.0),
+                1 => self.enter(Place::Exterior(root_world()), Vec3::from(game_info().bench_pos), 0.0),
                 2 => {
                     self.controls_off = Default::default();
                     self.hour = 13.0;
@@ -2192,7 +2188,7 @@ impl World {
             self.hud_check = 1.0;
             // DXT textures on a GPU without DXT: the data came from an old converter. Say so once.
             if !self.renderer.textures.s3tc && self.renderer.textures.stats.cpu_decoded > 0 && !std::mem::replace(&mut self.dxt_notice, true) {
-                crate::warn!("{} DXT textures decoded on the CPU: this GPU cannot read DXT, so this game data is from an old converter or the cooked folder. Fix: on the PC, get the latest converter zip, run 'Convert my game.bat -SkipCook' next to your old cooked folder (or without -SkipCook to convert from the game), then DELETE ports/newvegas/gamedata on the card and copy the new gamedata folder in. See the README, 'Textures look black or blurry'.", self.renderer.textures.stats.cpu_decoded);
+                crate::warn!("{} DXT textures decoded on the CPU: this GPU cannot read DXT, so this game data is from an old converter or the cooked folder. Fix: on the PC, get the latest converter zip, run 'Convert my game.bat -SkipCook' next to your old cooked folder (or without -SkipCook to convert from the game), then DELETE ports/{}/gamedata on the card and copy the new gamedata folder in. See the README, 'Textures look black or blurry'.", self.renderer.textures.stats.cpu_decoded, game_info().port_dir);
                 self.notices.push_back(("Old texture data: convert again. Steps in log.txt".into(), NOTICE_TIME * 3.0));
             }
             self.follow_script_equip();
@@ -2993,7 +2989,7 @@ impl World {
             // comes on a worker after the door: falling meanwhile went through its floor
             // into the void, 2026-11-28); inside, the Mojave's land is no ground.
             let inside = self.inside.is_some();
-            let water = self.water.as_ref().filter(|_| !inside && self.world == WASTELAND_NV);
+            let water = self.water.as_ref().filter(|_| !inside && self.world == root_world());
             let mut surface = None;
             // (Not for ever: 8 s after the door it walks whatever came in.)
             let ready = !self.still_room && ((self.collision.ready(self.body.pos) && self.inside.as_ref().is_none_or(|i| i.3)) || self.inside.as_ref().is_some_and(|i| i.2.elapsed().as_secs_f32() > 8.0));
@@ -3491,7 +3487,7 @@ impl World {
         // under way (outside; inside it waits, but scripts' requests are taken).
         let (request, release) = self.game.take_weather();
         let mojave_at = self.mojave_pos();
-        let mojave_family = self.family() == WASTELAND_NV;
+        let mojave_family = self.family() == root_world();
         if let (Some(ws), Some(sky)) = (self.weather_sys.as_mut(), self.sky.as_ref()) {
             if self.inside.is_none() || request.is_some() || release {
                 let hour = self.hour;
@@ -3615,7 +3611,7 @@ impl World {
         self.light_level = (light.sun_col.max_element() as f64 * 100.0 + if self.pipboy_light { PIPBOY_DETECT_LIGHT } else { 0.0 }).clamp(0.0, 100.0);
         light.ambient += light.sun_col * 0.16;
         light.sun_col *= 0.92;
-        let underwater = self.water.as_ref().filter(|_| self.world == WASTELAND_NV)
+        let underwater = self.water.as_ref().filter(|_| self.world == root_world())
             .and_then(|w| w.look_under(cam)).map(|look| look.deep);
         if let Some(deep) = underwater {
             let colour = Vec3::from_array(deep.map(|v| v as f32 / 255.0));
@@ -3671,7 +3667,7 @@ impl World {
                 config::OBJECT_FAR,
                 &Environment {
                     sky: self.sky.as_ref().zip(sky_frame.as_ref()).filter(|_| underwater.is_none()),
-                    water: self.water.as_ref().filter(|_| self.world == WASTELAND_NV),
+                    water: self.water.as_ref().filter(|_| self.world == root_world()),
                     actors: self.actors.as_ref().map(|a| (a, Place::Exterior(self.world))),
                     spawn: Some(&spawn_job),
                     seconds: self.seconds,
@@ -6289,7 +6285,7 @@ impl World {
     fn auto_fill_hotkeys(&mut self) -> usize {
         use nvv_game::hotkeys::{AMMO_SWAP, SLOTS};
         let mut candidates: Vec<u32> = self.carried.iter().map(|c| c.0).filter(|&id| id != nvv_game::weapon::FISTS_ID).collect();
-        for aid in [STIMPAK, 0x0001_516A, 0x0001_5168, 0x000C_B546] {
+        for aid in [STIMPAK, 0x0001_516A, 0x0001_5168].into_iter().chain(game_info().extra_heal) {
             if self.game.item_count(aid) > 0 && !candidates.contains(&aid) {
                 candidates.push(aid);
             }
@@ -7233,7 +7229,7 @@ impl World {
         }
         let pkg = if self.inside.is_some() { self.game.player_script_package() } else { None };
         let first: Option<&'static str> = match pkg.as_deref() {
-            Some("VCG01PlayerSection0") => Some("wakeup"),
+            Some(p) if p == game_info().wakeup_package => Some("wakeup"),
             Some("VCG01PlayerSection1") => Some("situp"),
             Some("VCG01PlayerSection2") => Some("standup"),
             _ => None,
@@ -9966,8 +9962,8 @@ impl World {
                 if let Some((_, mut w, ..)) = self.inside.take() {
                     w.clear(&mut self.renderer);
                 }
-                self.switch_world(WASTELAND_NV);
-                self.collision.set_space(nvv_phys::Space::Exterior(WASTELAND_NV));
+                self.switch_world(root_world());
+                self.collision.set_space(nvv_phys::Space::Exterior(root_world()));
                 self.body = nvv_phys::Character::new(self.start + Vec3::new(0.0, 0.0, 40.0));
                 self.eye = self.body.eye();
                 self.land_on_ground = true;
@@ -10045,7 +10041,7 @@ impl World {
             let file = p.file_name().and_then(|f| f.to_str()).unwrap_or("?").to_string();
             match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| nvv_fos::header(&b)) {
                 Ok(h) => {
-                    let name = if h.name.trim().is_empty() { "Courier".to_string() } else { h.name };
+                    let name = if h.name.trim().is_empty() { game_info().default_name.to_string() } else { h.name };
                     menu.imports.push(nvv_game::mainmenu::SaveInfo {
                         row: format!("{name}, {}", h.location),
                         details: vec![format!("{name}, level {}", h.level), h.location, format!("Played {}", h.play_time), file],
@@ -12989,8 +12985,8 @@ impl World {
             if let Some((_, mut w, ..)) = self.inside.take() {
                 w.clear(&mut self.renderer);
             }
-            self.switch_world(WASTELAND_NV);
-            self.collision.set_space(nvv_phys::Space::Exterior(WASTELAND_NV));
+            self.switch_world(root_world());
+            self.collision.set_space(nvv_phys::Space::Exterior(root_world()));
             self.body = nvv_phys::Character::new(self.start + Vec3::new(0.0, 0.0, 40.0));
             self.eye = self.body.eye();
             self.land_on_ground = true;
@@ -13249,7 +13245,7 @@ impl World {
             let pip_date = self.game.calendar().map_or_else(String::new, |[year, month, day, hour, _]| format!("{}.{}.{:02}, {}", month as i32 + 1, day as i32, (year as i32).rem_euclid(100), clock_text(hour)));
             let (pip_health, pip_max_health) = self.game.player_health().unwrap_or((self.combat.health, self.combat.max_health));
             let g = &self.gun;
-            let pip_name = self.game.player_name().unwrap_or_else(|| "Courier".into());
+            let pip_name = self.game.player_name().unwrap_or_else(|| game_info().default_name.into());
             let st = nvv_game::pipboy::Status {
                 name: &pip_name,
                 health: pip_health,
@@ -13738,7 +13734,7 @@ impl World {
     /// A place's name for a save: an interior's, else the Mojave's.
     fn place_label(&self, p: Place) -> String {
         match p {
-            Place::Exterior(_) => self.ui.as_ref().map_or("Mojave Wasteland".to_string(), |u| u.string("world").to_string()),
+            Place::Exterior(_) => self.ui.as_ref().map_or(game_info().wasteland_name.to_string(), |u| u.string("world").to_string()),
             Place::Interior(c) => self.interiors.as_ref().and_then(|d| d.interior(c)).map_or(format!("{c:08X}"), |i| if i.full.is_empty() { i.name.clone() } else { i.full.clone() }),
         }
     }
@@ -13784,7 +13780,7 @@ impl World {
         let level = self.game.level_view().map_or(self.progress.level, |l| l.level.max(1) as u32);
         let meta = nvv_game::saves::Meta {
             kind,
-            name: self.game.player_name().unwrap_or_else(|| "Courier".into()),
+            name: self.game.player_name().unwrap_or_else(|| game_info().default_name.into()),
             level,
             place: self.place_label(sv.place),
             hour: self.hour,
@@ -14522,7 +14518,7 @@ impl World {
         match self.renderer.textures.load_dds(gl, "worldmap", &b, 0) {
             Some(t) => {
                 self.pipboy.map = Some(nvv_game::pipboy::WorldMap { texture: t, nw, se });
-                self.maps.insert(WASTELAND_NV, nvv_game::pipboy::WorldMap { texture: t, nw, se });
+                self.maps.insert(root_world(), nvv_game::pipboy::WorldMap { texture: t, nw, se });
                 crate::info!("Map: world map picture in ({} bytes), cells {nw:?} to {se:?}", b.len());
             }
             None => crate::warn!("Map: the picture did not load"),
@@ -15746,7 +15742,7 @@ impl World {
         if let Some((_, mut w, ..)) = self.inside.take() {
             w.clear(&mut self.renderer);
         }
-        let to_world = if self.world_cooked(m.world) { m.world } else { WASTELAND_NV };
+        let to_world = if self.world_cooked(m.world) { m.world } else { root_world() };
         self.switch_world(to_world);
         self.collision.set_space(nvv_phys::Space::Exterior(to_world));
         let hours = from.truncate().distance(m.map.truncate()) / nvv_phys::RUN_SPEED * config::TIMESCALE / 3600.0;
@@ -15801,7 +15797,7 @@ impl World {
     /// A position of worldspace `w` in the Mojave's terms (its projection onto the Mojave's
     /// map: the Strip's streets are where the Strip is on the map).
     fn to_mojave(&self, w: u32, p: Vec3) -> Vec3 {
-        match self.worlds.iter().find(|i| i.id == w).filter(|_| w != WASTELAND_NV) {
+        match self.worlds.iter().find(|i| i.id == w).filter(|_| w != root_world()) {
             Some(i) => {
                 let (x, y) = i.to_map(p.x, p.y);
                 Vec3::new(x, y, p.z)
@@ -15813,7 +15809,7 @@ impl World {
     /// The map the player is on: the root of the worldspace outside (the Mojave's, or an
     /// add-on's: the Sierra Madre's, Zion's, Big MT's, the Divide's).
     fn family(&self) -> u32 {
-        self.worlds.iter().find(|i| i.id == self.world).map_or(WASTELAND_NV, |i| i.root)
+        self.worlds.iter().find(|i| i.id == self.world).map_or(root_world(), |i| i.root)
     }
 
     /// The stations the Pip-Boy lists here: those heard here and, with the game layer
@@ -15861,7 +15857,7 @@ impl World {
 
     /// Where the radio is heard from: the Mojave's stations reach only its own map.
     fn radio_pos(&self) -> Vec3 {
-        if self.family() == WASTELAND_NV {
+        if self.family() == root_world() {
             self.mojave_pos()
         } else {
             Vec3::new(1.0e9, 1.0e9, 0.0)
@@ -15879,7 +15875,7 @@ impl World {
             return;
         }
         let dir = Path::new(config::cooked_dir()).join("map");
-        let (txt, dds) = if root == WASTELAND_NV { ("map.txt".to_string(), "worldmap.dds".to_string()) } else { (format!("{root:08X}.txt"), format!("{root:08X}.dds")) };
+        let (txt, dds) = if root == root_world() { ("map.txt".to_string(), "worldmap.dds".to_string()) } else { (format!("{root:08X}.txt"), format!("{root:08X}.dds")) };
         let corners = std::fs::read_to_string(dir.join(&txt)).ok().and_then(|t| nvv_game::pipboy::WorldMap::corners(&t));
         let bytes = std::fs::read(dir.join(&dds)).ok();
         self.pipboy.map = None;
@@ -15887,8 +15883,8 @@ impl World {
             crate::warn!("Map: no picture for {root:08X}");
             return;
         };
-        if root != WASTELAND_NV {
-            let old_keys: Vec<u32> = self.maps.keys().copied().filter(|&k| k != WASTELAND_NV && k != root).collect();
+        if root != root_world() {
+            let old_keys: Vec<u32> = self.maps.keys().copied().filter(|&k| k != root_world() && k != root).collect();
             for k in old_keys {
                 if let Some(old) = self.maps.remove(&k) {
                     self.renderer.textures.free(&self.renderer.gl, old.texture);
@@ -15906,14 +15902,14 @@ impl World {
 
     /// Whether worldspace `w` is cooked (the Mojave always).
     fn world_cooked(&self, w: u32) -> bool {
-        w == WASTELAND_NV || self.worlds.iter().any(|c| c.id == w)
+        w == root_world() || self.worlds.iter().any(|c| c.id == w)
     }
 
     /// The name the game shows for worldspace `w` ("Freeside", "The Strip").
     fn world_name(&self, w: u32) -> String {
         match self.worlds.iter().find(|c| c.id == w) {
-            Some(c) if w != WASTELAND_NV && !c.name.is_empty() => c.name.clone(),
-            _ => self.ui.as_ref().map_or("Mojave Wasteland".to_string(), |u| u.string("world").to_string()),
+            Some(c) if w != root_world() && !c.name.is_empty() => c.name.clone(),
+            _ => self.ui.as_ref().map_or(game_info().wasteland_name.to_string(), |u| u.string("world").to_string()),
         }
     }
 
@@ -15930,8 +15926,8 @@ impl World {
                 l.clear(&mut self.renderer);
             }
             *cw = CookedWorld::new(Path::new(config::cooked_dir()), w, scene_stream());
-            *lod = (w == WASTELAND_NV && Path::new(config::cooked_dir()).join(nvv_cooked::DISTANT_DIR).is_dir())
-                .then(|| CookedWorld::new_lod(Path::new(config::cooked_dir()), WASTELAND_NV, lod_stream()));
+            *lod = (w == root_world() && Path::new(config::cooked_dir()).join(nvv_cooked::DISTANT_DIR).is_dir())
+                .then(|| CookedWorld::new_lod(Path::new(config::cooked_dir()), root_world(), lod_stream()));
         }
         self.world = w;
         self.scene_unloaded_seen = 0;
@@ -16154,7 +16150,7 @@ fn load_limb_sounds(dir: &Path) -> HashMap<u32, (f32, f32, Vec<String>)> {
         .collect()
 }
 
-/// The cooked map markers (`places.txt`: `x y z name` lines), else the built-in PLACES.
+/// The cooked map markers (`places.txt`: `x y z name` lines), else the game profile's places.
 /// The worldspace's map markers with their height, for the Pip-Boy.
 fn load_markers() -> Vec<(String, Vec3)> {
     std::fs::read_to_string(Path::new(config::cooked_dir()).join("places.txt"))
@@ -16183,7 +16179,7 @@ fn load_places() -> Vec<(String, f32, f32)> {
         })
         .collect();
     if v.is_empty() {
-        v = PLACES.iter().map(|(n, x, y, _)| (n.to_string(), *x, *y)).collect();
+        v = game_info().places.iter().map(|p| (p.name.to_string(), p.x, p.y)).collect();
     } else {
         crate::info!("Places: {} map markers; CIRCLE (flying) jumps to the next one", v.len());
     }

@@ -170,11 +170,12 @@ impl GameLayer {
     /// within 1–10 and 0–100), for the Pip-Boy's STATS pages. None without the game.
     #[allow(clippy::type_complexity)]
     pub fn player_stats(&mut self) -> Option<(Vec<u32>, Vec<(String, u32)>)> {
-        use fnv_game::actor_values::{BIG_GUNS, SKILLS, SPECIALS};
+        use fnv_game::actor_values::{SKILLS, SPECIALS};
+        let hidden = nvv_cooked::gameinfo::current().hidden_skill;
         let GameLayer::Running(g, ..) = self else { return None };
         let p = FormId::PLAYER_REF;
         let special = SPECIALS.map(|c| nvv_game::pipboy::stat_value(fnv_game::functions::actor_value_capped(g, p, c))).collect();
-        let skills = SKILLS.filter(|&c| c != BIG_GUNS).map(|c| (chargen::skill_name(g, c), nvv_game::pipboy::stat_value(fnv_game::functions::actor_value_capped(g, p, c)))).collect();
+        let skills = SKILLS.filter(|&c| c != hidden).map(|c| (chargen::skill_name(g, c), nvv_game::pipboy::stat_value(fnv_game::functions::actor_value_capped(g, p, c)))).collect();
         Some((special, skills))
     }
 

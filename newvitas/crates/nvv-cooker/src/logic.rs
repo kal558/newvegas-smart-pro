@@ -241,10 +241,10 @@ mod tests {
         let mut file = record(b"TES4", 0, 0, &[(b"HEDR", &[0; 12])]);
         file.extend(group(0, &record(b"STAT", 0, rock, &[(b"EDID", b"Rock\0")])));
         file.extend(group(6, &cell));
-        std::fs::write(data.join("FalloutNV.esm"), &file).unwrap();
-        let lines = write(&data, &out, &["FalloutNV.esm"]).unwrap();
+        std::fs::write(data.join(nvv_cooked::gameinfo::GameInfo::nv().esm_name), &file).unwrap();
+        let lines = write(&data, &out, &[nvv_cooked::gameinfo::GameInfo::nv().esm_name]).unwrap();
         assert!(lines[1].contains("2 landscape") == false && lines[1].contains("1 landscape/navmesh and 1 set-dressing"), "{lines:?}");
-        let written = std::fs::read(out.join("FalloutNV.esm")).unwrap();
+        let written = std::fs::read(out.join(nvv_cooked::gameinfo::GameInfo::nv().esm_name)).unwrap();
         let mut refs = Vec::new();
         records(&written, 0, written.len(), &mut |_, sig, _, fid, _| refs.push((sig, fid)));
         assert_eq!(refs, vec![(*b"TES4", 0), (*b"STAT", rock), (*b"REFR", 0x201), (*b"REFR", 0x202), (*b"REFR", 0x204)]);

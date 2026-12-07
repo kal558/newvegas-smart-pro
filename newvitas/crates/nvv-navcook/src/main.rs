@@ -16,7 +16,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-const WORLD: u32 = 0x000D_A726;
+/// The root worldspace of the game cooked.
+fn world() -> u32 {
+    nvv_cooked::gameinfo::wasteland()
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Key {
@@ -27,7 +30,9 @@ enum Key {
 fn main() {
     // The game's text in the cook's code page (nvv-cooker sets NVF_CODE_PAGE).
     nvv_cooked::text::from_env();
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // The game: --game nv|fo3, else NVV_GAME (nvv-cooker), else what the folders hold.
+    nvv_cooked::gameinfo::init_tool_args(&mut args);
     if args.len() < 4 {
         eprintln!("usage: nvv-navcook <Data dir> <ESM schema dir> <cooked dir> <plugin>...");
         std::process::exit(2);
@@ -51,8 +56,8 @@ fn main() {
 
     // The worldspaces cooked (the Mojave and those its doors lead to).
     let mut worlds: Vec<u32> = nvv_cooked::worlds::load(&cooked).iter().map(|w| w.id).collect();
-    if !worlds.contains(&WORLD) {
-        worlds.push(WORLD);
+    if !worlds.contains(&world()) {
+        worlds.push(world());
     }
     // Which cell file each cooked triangle goes to.
     let mut key_of_tri: HashMap<u32, Key> = HashMap::new();

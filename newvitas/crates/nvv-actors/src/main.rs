@@ -46,7 +46,10 @@ mod imads;
 mod weapon;
 mod weatherfx;
 
-const WORLD: u32 = 0x000D_A726;
+/// The root worldspace of the game cooked.
+fn world() -> u32 {
+    nvv_cooked::gameinfo::wasteland()
+}
 const FPS: f32 = 15.0;
 const SKIP_MIPS: u32 = 1;
 
@@ -1058,9 +1061,11 @@ fn main() {
     // The game's text in the cook's code page (nvv-cooker sets NVF_CODE_PAGE).
     nvv_cooked::text::from_env();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // The game (`--game nv|fo3`, else NVV_GAME from nvv-cooker, else the cooked folder or Data).
+    let game = nvv_cooked::gameinfo::init_tool_args(&mut args);
     if let [flag, data, cooked] = args.as_slice() {
         if flag == "--lockpick-material" {
-            let mut vfs = nvv_cook::Vfs::open(Path::new(data), &["FalloutNV.esm"]);
+            let mut vfs = nvv_cook::Vfs::open(Path::new(data), &[game.esm_name]);
             let source = "textures\\terminals\\lockinterface01.dds";
             let bytes = vfs.read(source).expect("lock material in the player's game archives");
             let output = Path::new(cooked).join("ui");
@@ -1451,7 +1456,7 @@ fn main() {
             }
             return;
         }
-        let mut ids: Vec<FormId> = combat.by_edid("WeapNV9mmPistol").into_iter().collect();
+        let mut ids: Vec<FormId> = combat.by_edid(game.test_weapon).into_iter().collect();
         let arms = std::fs::read_to_string(out_dir.join(fmt::ACTOR_DIR).join("arms.txt")).unwrap_or_default();
         for l in arms.lines().filter_map(|l| l.strip_prefix("weapon ")) {
             if let Some(id) = l.split_whitespace().next().and_then(|h| u32::from_str_radix(h, 16).ok()) {
@@ -1584,8 +1589,8 @@ fn main() {
     // The worldspaces cooked (the Mojave and those its doors lead to: `nvv-cook --worlds`).
     let worlds: Vec<u32> = {
         let mut w: Vec<u32> = nvv_cooked::worlds::load(&out_dir).iter().map(|w| w.id).collect();
-        if !w.contains(&WORLD) {
-            w.insert(0, WORLD);
+        if !w.contains(&world()) {
+            w.insert(0, world());
         }
         w
     };

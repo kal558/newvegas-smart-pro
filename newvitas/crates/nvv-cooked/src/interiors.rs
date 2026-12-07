@@ -203,7 +203,7 @@ mod tests {
             }],
             doors: vec![Door {
                 form_id: 0x0010_6372,
-                at: Place::Exterior(0x000D_A726),
+                at: Place::Exterior(crate::gameinfo::wasteland()),
                 pos: [-68506.0, 4550.0, 8390.0],
                 to: Place::Interior(0x0010_4C7D),
                 dest_pos: [-432.0, 240.0, 3456.0],

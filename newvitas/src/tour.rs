@@ -67,7 +67,7 @@ impl World {
             }
         }
         for (name, pos) in load_markers() {
-            stops.push(Stop { at: Place::Exterior(WASTELAND_NV), pos, door: None, name });
+            stops.push(Stop { at: Place::Exterior(root_world()), pos, door: None, name });
         }
         stops.sort_by_key(|s| (key(s.at), (s.pos.x / 8192.0) as i32, (s.pos.y / 8192.0) as i32));
         if let Ok(only) = std::env::var("NVV_TOUR_ONLY") {

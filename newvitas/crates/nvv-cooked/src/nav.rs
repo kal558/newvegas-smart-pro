@@ -30,11 +30,11 @@ pub struct NavFile {
 }
 
 /// The Mojave (WastelandNV): its cells' files keep their first names.
-const MOJAVE: u32 = 0x000D_A726;
+use crate::gameinfo::wasteland;
 
 /// File of an exterior cell of worldspace `world`, relative to the cooked folder.
 pub fn exterior_path(world: u32, x: i32, y: i32) -> String {
-    if world == MOJAVE {
+    if world == wasteland() {
         format!("{NAV_DIR}/ext/{x}_{y}.nvn")
     } else {
         format!("{NAV_DIR}/ext/{world:08X}_{x}_{y}.nvn")

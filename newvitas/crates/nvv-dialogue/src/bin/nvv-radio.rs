@@ -71,7 +71,9 @@ fn copy_file(vfs: &fnv_vfs::Vfs, out_dir: &std::path::Path, copied: &mut HashMap
 fn main() {
     // The game's text in the cook's code page (nvv-cooker sets NVF_CODE_PAGE).
     nvv_cooked::text::from_env();
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // The game: --game nv|fo3, else NVV_GAME (nvv-cooker), else what the folders hold.
+    nvv_cooked::gameinfo::init_tool_args(&mut args);
     if args.len() < 4 {
         eprintln!("usage: nvv-radio <Data dir> <ESM schema dir> <cooked dir> <plugin>...");
         std::process::exit(2);
@@ -107,7 +109,7 @@ fn main() {
         if &rec.header.sig != b"TACT" || rec.header.flags & 0x0002_0000 == 0 || rec.header.flags & 0x1000_0000 != 0 || p.flags & 0x20 != 0 {
             continue;
         }
-        if p.cell.and_then(|c| ix.cells.get(&c.0)).is_some_and(|c| c.world.is_some_and(|w| w != 0x000D_A726)) {
+        if p.cell.and_then(|c| ix.cells.get(&c.0)).is_some_and(|c| c.world.is_some_and(|w| w != nvv_cooked::gameinfo::wasteland())) {
             continue;
         }
         let Some((_, rrec)) = fnv_world::fields::winner(&lo, r.0) else { continue };

@@ -2,7 +2,7 @@
 //!
 //! Usage: nvv-cook <Data dir> <nif schema dir> <out dir> [--world HEX] [--center X,Y] [--radius N]
 //!                 [--skip-mips N] [--lod] [--sky] [--water] [--interiors N] <plugin>...
-//! Defaults: WastelandNV (000DA726), Goodsprings (-18,0), radius 2, skip 2 mips.
+//! Defaults: the game's root worldspace (WastelandNV 000DA726, Wasteland 0000003C) and start cell (Goodsprings -18,0; Vault 101 -4,-4), radius 2, skip 2 mips.
 //! Output: <out>/cells/*.nvc and <out>/tex/*.dds; copy the folder to ux0:data/newvitas/cooked.
 
 use nvv_cook::{Cooker, Vfs};
@@ -12,19 +12,21 @@ fn main() {
     // The game's text in the cook's code page (nvv-cooker sets NVF_CODE_PAGE).
     nvv_cooked::text::from_env();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // The game: --game nv|fo3, else NVV_GAME (nvv-cooker), else what the Data folder holds.
+    let game = nvv_cooked::gameinfo::init_tool_args(&mut args);
     let mut opt = |name: &str| -> Option<String> {
         let i = args.iter().position(|a| a == name)?;
         let v = args.get(i + 1).cloned();
         args.drain(i..(i + 2).min(args.len()));
         v
     };
-    let world = opt("--world").and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok()).unwrap_or(0x000D_A726);
+    let world = opt("--world").and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok()).unwrap_or(game.wasteland);
     let center = opt("--center")
         .and_then(|s| {
             let v: Vec<i32> = s.split(',').filter_map(|x| x.trim().parse().ok()).collect();
             (v.len() == 2).then(|| (v[0], v[1]))
         })
-        .unwrap_or((-18, 0));
+        .unwrap_or(game.start_grid);
     let radius: i32 = opt("--radius").and_then(|s| s.parse().ok()).unwrap_or(2);
     let cells_opt = opt("--cells");
     let skip_mips: u32 = opt("--skip-mips").and_then(|s| s.parse().ok()).unwrap_or(1);
@@ -119,7 +121,7 @@ fn main() {
         let mut squares = 0;
         for y in (-64..64).step_by(4) {
             for x in (-64..64).step_by(4) {
-                if cooker.cook_lod_square(world, "wastelandnv", x, y).expect("cook LOD square") {
+                if cooker.cook_lod_square(world, game.lod_folder, x, y).expect("cook LOD square") {
                     squares += 1;
                 }
             }
@@ -325,7 +327,7 @@ fn main() {
                 Err(e) => println!("map of {r:08X}: none ({e})"),
             }
         }
-        println!("worlds: {} besides the Mojave, in {:.1} s", found.len(), t.elapsed().as_secs_f32());
+        println!("worlds: {} besides the root worldspace, in {:.1} s", found.len(), t.elapsed().as_secs_f32());
     }
     if let Some(limit) = interiors {
         let t = Instant::now();

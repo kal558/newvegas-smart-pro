@@ -25,12 +25,14 @@ use fnv_esm::LoadOrder;
 use glam::{Quat, Vec3};
 
 /// The player's opening clips, by the name New Vitas plays them under.
-const CAMERA_CLIPS: [(&str, &str); 4] = [
-    ("wakeup", "meshes\\characters\\_male\\idleanims\\specialidle_nvcg01playerwakeup.kf"),
-    ("situp", "meshes\\characters\\_male\\idleanims\\specialidle_nvcg01playersitup.kf"),
-    ("bedsit", "meshes\\characters\\_male\\idleanims\\specialidle_nvcg01playerbedsit.kf"),
-    ("standup", "meshes\\characters\\_male\\idleanims\\specialidle_nvcg01playerstandup.kf"),
-];
+fn camera_clips() -> [(&'static str, &'static str); 4] {
+    [
+        ("wakeup", nvv_cooked::gameinfo::current().wakeup_clip),
+        ("situp", "meshes\\characters\\_male\\idleanims\\specialidle_nvcg01playersitup.kf"),
+        ("bedsit", "meshes\\characters\\_male\\idleanims\\specialidle_nvcg01playerbedsit.kf"),
+        ("standup", "meshes\\characters\\_male\\idleanims\\specialidle_nvcg01playerstandup.kf"),
+    ]
+}
 const SKELETON: &str = "meshes\\characters\\_male\\skeleton.nif";
 const FIRST_PERSON: &str = "meshes\\characters\\_1stperson\\skeleton.nif";
 const SIT_LOOP: &str = "meshes\\characters\\_male\\idleanims\\dynamicidle_chairsit.kf";
@@ -133,7 +135,7 @@ pub fn cook(out: &mut Out, lo: &LoadOrder, schema: &fnv_esm::Schema, ix: &fnv_wo
         report.push(format!("{n} skeleton: {} bones, {late} before their parent", s.bones.len()));
     }
     let mut cam = String::new();
-    for (name, path) in CAMERA_CLIPS {
+    for (name, path) in camera_clips() {
         let Some((frames, len)) = sample(out, &fsk, path) else {
             report.push(format!("{name}: missing"));
             continue;

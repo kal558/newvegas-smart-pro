@@ -141,6 +141,9 @@ fn main() {
     #[cfg(not(target_os = "vita"))]
     port::read_settings();
     log::init(config::DATA_DIR, config::LOG_FILE);
+    // Which game the data is (its cooked folder's game.txt, else the plugins on the card; NVV_GAME overrides).
+    let game = nvv_cooked::gameinfo::init(std::path::Path::new(config::cooked_dir()), std::path::Path::new(config::GAME_DATA_DIR));
+    info!("Game: {} ({})", game.title, game.id);
     info!("New Vitas boot test (Rust), target {} FPS", config::TARGET_FPS);
     // Why a run ends, kept: a panic's message and place (with its thread) in the log.
     std::panic::set_hook(Box::new(|p| {

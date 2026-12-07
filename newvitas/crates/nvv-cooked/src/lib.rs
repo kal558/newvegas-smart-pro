@@ -326,6 +326,7 @@ pub fn read_texture(dir: &std::path::Path, name: &str) -> Option<Vec<u8>> {
 pub mod actors;
 pub mod blastfx;
 pub mod cjk;
+pub mod gameinfo;
 pub mod text;
 pub mod collision;
 pub mod interiors;

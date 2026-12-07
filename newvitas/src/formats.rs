@@ -7,30 +7,13 @@ use crate::sys;
 use rayon::prelude::*;
 use std::path::PathBuf;
 
-/// Load order of the Ultimate Edition; plugins missing on the card are left out.
-pub const LOAD_ORDER: [&str; 10] = [
-    "FalloutNV.esm",
-    "DeadMoney.esm",
-    "HonestHearts.esm",
-    "OldWorldBlues.esm",
-    "LonesomeRoad.esm",
-    "GunRunnersArsenal.esm",
-    "ClassicPack.esm",
-    "MercenaryPack.esm",
-    "TribalPack.esm",
-    "CaravanPack.esm",
-];
-/// WastelandNV and Goodsprings' grid cell (from the PC probe).
-const WASTELAND_NV: u32 = 0x000D_A726;
-const GOODSPRINGS: (i32, i32) = (-18, 0);
-
 /// The lean ESM store on the Vita: index (scan or saved file), then the 5x5 cells around
 /// Goodsprings, as the first streaming test. The store is dropped afterwards.
 pub fn check_esm() {
     let dir = PathBuf::from(config::GAME_DATA_DIR);
-    let plugins: Vec<&str> = LOAD_ORDER.iter().copied().filter(|p| dir.join(p).exists()).collect();
-    if plugins.first() != Some(&"FalloutNV.esm") {
-        crate::warn!("ESM: FalloutNV.esm not in {}; skipping the record store test", config::GAME_DATA_DIR);
+    let plugins: Vec<&str> = nvv_cooked::gameinfo::current().load_order.iter().copied().filter(|p| dir.join(p).exists()).collect();
+    if plugins.first() != Some(&nvv_cooked::gameinfo::current().esm_name) {
+        crate::warn!("ESM: {} not in {}; skipping the record store test", nvv_cooked::gameinfo::current().esm_name, config::GAME_DATA_DIR);
         return;
     }
     let heap_before = unsafe { sys::mallinfo() }.uordblks;
@@ -71,7 +54,7 @@ pub fn check_esm() {
     let mut models = std::collections::HashMap::<u32, Option<String>>::new();
     for dy in -2..=2 {
         for dx in -2..=2 {
-            let Some(cell) = store.exterior_cell(WASTELAND_NV, GOODSPRINGS.0 + dx, GOODSPRINGS.1 + dy) else { continue };
+            let Some(cell) = store.exterior_cell(nvv_cooked::gameinfo::wasteland(), nvv_cooked::gameinfo::current().start_grid.0 + dx, nvv_cooked::gameinfo::current().start_grid.1 + dy) else { continue };
             match store.load_scene_cell(cell) {
                 Ok(c) => {
                     cells += 1;

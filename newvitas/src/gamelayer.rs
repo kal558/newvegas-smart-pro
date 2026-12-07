@@ -69,8 +69,8 @@ fn off(why: String) -> GameLayer {
     GameLayer::Off
 }
 
-/// The Mojave (WastelandNV).
-const WASTELAND_NV: u32 = 0x000D_A726;
+/// The root worldspace of the game (the Mojave's WastelandNV).
+use nvv_cooked::gameinfo::wasteland as root_world;
 
 /// Where a script moved the player: an interior (or the Mojave), the feet, the turn
 /// (radians clockwise from north, as placements).
@@ -220,16 +220,46 @@ impl GameLayer {
                         // Doc Mitchell wakes the player, then the name, the Vigor Tester,
                         // the tag skills and the traits (`crate::gamechargen`).
                         let ctx = fnv_game::game::RunCtx { self_ref: Some(fnv_sim::FormId::PLAYER_REF), action_ref: None, quest: None };
-                        if let Err(e) = g.run_source("player.moveto VCG01PlayerStartMarkerREF", ctx) {
-                            crate::warn!("Game layer: the opening's start marker: {e}");
+                        let opening: &str;
+                        let started;
+                        match nvv_cooked::gameinfo::current().kind {
+                            nvv_cooked::gameinfo::GameKind::Nv => {
+                                if let Err(e) = g.run_source("player.moveto VCG01PlayerStartMarkerREF", ctx) {
+                                    crate::warn!("Game layer: the opening's start marker: {e}");
+                                }
+                                let vcg00 = state.2.quests.iter().find(|(_, d)| d.edid.as_deref() == Some("VCG00")).map(|(id, _)| *id);
+                                started = vcg00.is_some_and(|q| g.start_chargen_quest(q));
+                                opening = "VCG00";
+                            }
+                            nvv_cooked::gameinfo::GameKind::Fo3 => {
+                                // Fallout 3 begins at the birth, as the original: CG00 stage 0
+                                // moves the player to the clinic and starts the chapter, which
+                                // plays on through the childhood (CG01-CG03) into "Escape!".
+                                // NVV_FO3_ESCAPE=1 (the environment or settings.txt beside the
+                                // program) skips the childhood: "Escape!" begins, with the
+                                // Pip-Boy and the BB gun.
+                                let birth = std::env::var_os("NVV_FO3_ESCAPE").is_none();
+                                let lines: &[&str] = if birth {
+                                    &["setstage CG00 0"]
+                                } else {
+                                    &["player.moveto cg04playerstartmarker", "player.additem pipboy 1", "player.additem CG02weapBBgun 1", "player.additem ammoBB 50", "setstage CG04 0"]
+                                };
+                                let mut ok = true;
+                                for line in lines.iter().copied() {
+                                    if let Err(e) = g.run_source(line, ctx) {
+                                        crate::warn!("Game layer: {line}: {e}");
+                                        ok = false;
+                                    }
+                                }
+                                started = ok;
+                                opening = if birth { "CG00" } else { "CG04" };
+                            }
                         }
-                        let vcg00 = state.2.quests.iter().find(|(_, d)| d.edid.as_deref() == Some("VCG00")).map(|(id, _)| *id);
-                        let started = vcg00.is_some_and(|q| g.start_chargen_quest(q));
                         for _ in 0..10 {
                             g.tick();
                         }
                         let at = g.world.peek(fnv_sim::FormId::PLAYER_REF).map(|p| (p.cell, p.pos));
-                        crate::info!("Game layer: the opening (VCG00 started: {started}); the player at {at:?}");
+                        crate::info!("Game layer: the opening ({opening} started: {started}); the player at {at:?}");
                         let line = format!(
                             "Game layer: NVForever's new game running (in {:.0} ms); {} quests, {} running",
                             (crate::now_us() - t) as f32 / 1000.0,
@@ -488,7 +518,7 @@ impl GameLayer {
                 let world = place;
                 // New Vitas goes there when it has the place cooked (`World::enter`).
                 let to = match world {
-                    None => Some(Moved { interior: cell, world: WASTELAND_NV, feet: glam::Vec3::from(now), rot_z: p.rot[2] }),
+                    None => Some(Moved { interior: cell, world: root_world(), feet: glam::Vec3::from(now), rot_z: p.rot[2] }),
                     Some(w) => Some(Moved { interior: None, world: w.0, feet: glam::Vec3::from(now), rot_z: p.rot[2] }),
                 };
                 sync.written = Some((now, cell));

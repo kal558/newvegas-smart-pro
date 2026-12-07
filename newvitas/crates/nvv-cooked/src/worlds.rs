@@ -27,8 +27,8 @@ pub struct WorldInfo {
     pub root: u32,
 }
 
-/// The Mojave (WastelandNV).
-pub const MOJAVE: u32 = 0x000D_A726;
+/// The root worldspace of the game played (the Mojave, the Capital Wasteland).
+pub use crate::gameinfo::wasteland;
 
 impl WorldInfo {
     /// A position of this worldspace on its root's map (and in the Mojave's coordinates).
@@ -71,9 +71,9 @@ pub fn read(text: &str) -> io::Result<Vec<WorldInfo>> {
         };
         // The map's root, when the line names it (older files: the Mojave's).
         let (root, name) = match name.split_once(' ') {
-            Some((r, n)) if r.starts_with('R') && u32::from_str_radix(&r[1..], 16).is_ok() => (u32::from_str_radix(&r[1..], 16).unwrap_or(MOJAVE), n.trim().to_string()),
-            _ if name.starts_with('R') && !name.contains(' ') && u32::from_str_radix(&name[1..], 16).is_ok() => (u32::from_str_radix(&name[1..], 16).unwrap_or(MOJAVE), String::new()),
-            _ => (MOJAVE, name),
+            Some((r, n)) if r.starts_with('R') && u32::from_str_radix(&r[1..], 16).is_ok() => (u32::from_str_radix(&r[1..], 16).unwrap_or(wasteland()), n.trim().to_string()),
+            _ if name.starts_with('R') && !name.contains(' ') && u32::from_str_radix(&name[1..], 16).is_ok() => (u32::from_str_radix(&name[1..], 16).unwrap_or(wasteland()), String::new()),
+            _ => (wasteland(), name),
         };
         out.push(WorldInfo { id, edid, name, map, root });
     }
@@ -108,8 +108,8 @@ mod tests {
     #[test]
     fn worlds_round_trip() {
         let w = vec![
-            WorldInfo { id: 0x000D_A726, edid: "WastelandNV".into(), name: "Mojave Wasteland".into(), map: IDENTITY, root: MOJAVE },
-            WorldInfo { id: 0x0013_B308, edid: "TheStripWorldNew".into(), name: "The Strip".into(), map: [1.0, -20500.0, 88000.0, 0.0, 0.0], root: MOJAVE },
+            WorldInfo { id: wasteland(), edid: "WastelandNV".into(), name: "Mojave Wasteland".into(), map: IDENTITY, root: wasteland() },
+            WorldInfo { id: 0x0013_B308, edid: "TheStripWorldNew".into(), name: "The Strip".into(), map: [1.0, -20500.0, 88000.0, 0.0, 0.0], root: wasteland() },
             WorldInfo { id: 0x0300_C6FA, edid: "NVDLC03Higgs".into(), name: "Higgs Village".into(), map: IDENTITY, root: 0x0300_0E81 },
         ];
         assert_eq!(read(&write(&w)).unwrap(), w);
@@ -121,7 +121,7 @@ mod tests {
     #[test]
     fn a_child_projects_onto_the_root_map() {
         // Freeside: ONAM 0.7, -16000, 103000; NAM0 (-40960, -32768), NAM9 (28672, 49152).
-        let f = WorldInfo { id: 0x0010_BEEA, edid: "FreesideWorld".into(), name: "Freeside".into(), map: [0.7, -16000.0, 103000.0, -6144.0, 8192.0], root: MOJAVE };
+        let f = WorldInfo { id: 0x0010_BEEA, edid: "FreesideWorld".into(), name: "Freeside".into(), map: [0.7, -16000.0, 103000.0, -6144.0, 8192.0], root: wasteland() };
         let (x, y) = f.to_map(-6144.0, 8192.0);
         assert_eq!((x, y), (-6144.0 - 16000.0, 8192.0 + 103000.0), "the centre moves by the offsets");
         let (x2, _) = f.to_map(-6144.0 + 1000.0, 8192.0);

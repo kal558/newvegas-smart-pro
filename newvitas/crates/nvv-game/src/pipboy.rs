@@ -201,7 +201,7 @@ pub struct MapMarker {
 }
 
 /// The Mojave (WastelandNV).
-pub const MOJAVE: u32 = 0x000D_A726;
+pub use nvv_cooked::gameinfo::wasteland;
 
 #[derive(Clone, Copy, Default)]
 pub struct Buttons {
@@ -526,11 +526,11 @@ impl PipBoy {
             if name.is_empty() || markers.iter().any(|m| m.name == name && m.pos.distance(*pos) < 10.0) {
                 continue;
             }
-            markers.push(MapMarker { name: name.to_string(), pos: *pos, world: MOJAVE, map: *pos, root: MOJAVE, kind: 0 });
+            markers.push(MapMarker { name: name.to_string(), pos: *pos, world: wasteland(), map: *pos, root: wasteland(), kind: 0 });
         }
         markers.sort_by(|a, b| a.name.cmp(&b.name));
         let found = vec![false; markers.len()];
-        PipBoy { open: false, tab: Tab::Stats, sub: [0, 0, 1], markers, family: MOJAVE, found, sel: 0, radio: Vec::new(), weapons: Vec::new(), quests: Vec::new(), inv: Vec::new(), perks: Vec::new(), notes: Vec::new(), general: GeneralPage::default(), general_reputations: true, card: None, active_quest: None, repair: None, msg: String::new(), limb: None, mods: None, moddable: false, status_page: StatusPage::default(), stat: None, wave: 0.0, map: None, local_view: None, world_view: None, drawn_view: [None; 2], art: Art::default(), hits: Vec::new() }
+        PipBoy { open: false, tab: Tab::Stats, sub: [0, 0, 1], markers, family: wasteland(), found, sel: 0, radio: Vec::new(), weapons: Vec::new(), quests: Vec::new(), inv: Vec::new(), perks: Vec::new(), notes: Vec::new(), general: GeneralPage::default(), general_reputations: true, card: None, active_quest: None, repair: None, msg: String::new(), limb: None, mods: None, moddable: false, status_page: StatusPage::default(), stat: None, wave: 0.0, map: None, local_view: None, world_view: None, drawn_view: [None; 2], art: Art::default(), hits: Vec::new() }
     }
 
     /// Marks the markers within [`DISCOVER`] of `pos` (horizontally) found; returns the
@@ -2044,9 +2044,9 @@ mod tests {
     fn markers_are_found_nearby_and_listed_by_name() {
         let mut p = pip();
         assert_eq!(p.markers.len(), 3, "the bunker once");
-        assert_eq!(p.discover(MOJAVE, Vec3::new(-71000.0, 3000.0, 0.0)), vec!["Goodsprings".to_string()]);
-        assert!(p.discover(MOJAVE, Vec3::new(-71000.0, 3000.0, 0.0)).is_empty(), "found once");
-        p.discover(MOJAVE, Vec3::new(-62000.0, 12000.0, 0.0));
+        assert_eq!(p.discover(wasteland(), Vec3::new(-71000.0, 3000.0, 0.0)), vec!["Goodsprings".to_string()]);
+        assert!(p.discover(wasteland(), Vec3::new(-71000.0, 3000.0, 0.0)).is_empty(), "found once");
+        p.discover(wasteland(), Vec3::new(-62000.0, 12000.0, 0.0));
         let names: Vec<&str> = p.list().iter().map(|&i| p.markers[i].name.as_str()).collect();
         assert_eq!(names, vec!["Goodsprings", "Goodsprings Cemetery"]);
     }
@@ -2086,7 +2086,7 @@ mod tests {
     #[test]
     fn found_markers_survive_a_save() {
         let mut p = pip();
-        p.discover(MOJAVE, Vec3::new(66000.0, -21900.0, 0.0));
+        p.discover(wasteland(), Vec3::new(66000.0, -21900.0, 0.0));
         let keys = p.found_keys();
         let mut q = pip();
         q.set_found(&keys);
@@ -2096,8 +2096,8 @@ mod tests {
     #[test]
     fn tabs_subtabs_and_travel() {
         let mut p = pip();
-        p.discover(MOJAVE, Vec3::new(-71000.0, 3000.0, 0.0));
-        p.discover(MOJAVE, Vec3::new(-62000.0, 12000.0, 0.0));
+        p.discover(wasteland(), Vec3::new(-71000.0, 3000.0, 0.0));
+        p.discover(wasteland(), Vec3::new(-62000.0, 12000.0, 0.0));
         p.open = true;
         p.input(Buttons { tab_left: true, ..Default::default() });
         assert_eq!(p.tab, Tab::Data, "wraps to the last tab");
