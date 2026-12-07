@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Fallout 3.sh</path>
+    <name>Fallout 3</name>
+    <desc>You grew up in Vault 101, sealed off from a ruined world. When your father disappears, you follow him out into the wasteland around Washington, D.C., where every settlement has its own troubles and every problem has more than one answer.</desc>
+    <releasedate>20081028T000000</releasedate>
+    <developer>Bethesda Game Studios</developer>
+    <publisher>Bethesda Softworks</publisher>
+    <genre>RPG</genre>
+    <image>./fallout3/screenshot.jpg</image>
+  </game>
+</gameList>

@@ -2,11 +2,13 @@
 target/
 target-arm/
 /port/newvegas/newvegas
+/port/fallout3/fallout3
 /dist/
 
 # Never the game: nothing made from it belongs here
 cooked/
 /port/newvegas/data/
+/port/fallout3/data/
 saves/
 samples/
 *.esm

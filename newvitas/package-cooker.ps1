@@ -1,8 +1,15 @@
 # Builds New Vitas's cooker and the tools it runs (Windows, release) and gathers them, with
 # NVForever's schemas, in dist\newvitas-cooker\: the folder a player unzips and runs
 # nvv-cooker.exe from. Nothing of the game goes in it (the tools read the player's own copy).
-# Usage: powershell -File package-cooker.ps1 [-Out dist\newvitas-cooker]
-param([string]$Out = "dist\newvitas-cooker")
+# The tools are the same for both games (they pick the game from the player's copy); -Game only
+# words the README in the package for that game.
+# Usage: powershell -File package-cooker.ps1 [-Game nv|fo3] [-Out dist\newvitas-cooker]
+param([ValidateSet("nv", "fo3", "newvegas", "fallout3")][string]$Game = "nv", [string]$Out = "dist\newvitas-cooker")
+if ($Game -in @("fo3", "fallout3")) {
+    $title = "Fallout 3"; $nexus = "Fallout 3"; $saves = "Fallout3"
+} else {
+    $title = "Fallout: New Vegas"; $nexus = "Fallout New Vegas"; $saves = "FalloutNV"
+}
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -53,20 +60,20 @@ if (Test-Path "LICENSE") { Copy-Item "LICENSE" $Out } else { Copy-Item "..\nvfor
 @"
 New Vitas cooker
 
-Makes the data New Vitas needs on the PS Vita from YOUR OWN copy of Fallout: New Vegas
+Makes the data New Vitas needs on the PS Vita from YOUR OWN copy of $title
 (Steam, GOG or Epic Games). Nothing of the game comes with New Vitas; the data you make is
 for your own use only: do not share it. The tools need nothing else installed.
 
 1. Run nvv-cooker.exe (a double click is enough: its window stays open at the end until you
    press Enter, so you can read what it said). It finds the game by itself; if not, open
    PowerShell in this folder and give it the game's folder:
-       .\nvv-cooker.exe --game "C:\path\to\Fallout New Vegas"
+       .\nvv-cooker.exe --game "C:\path\to\$nexus"
    The cooked data goes to the "cooked" folder here (--out <folder> for another place).
    It needs about 14 GiB free while cooking (an estimate). The finished "cooked" folder is
    about 7.5 GB with the four add-ons (measured on one full cook; less without them), and it takes
    a while. If it stops, run it again: it goes on from the step it was on.
    Optional, before cooking: the pad's button pictures in the key hints. Download the
-   "PlayStation Prompts" mod (Nexus Mods, Fallout New Vegas, mod 86805) yourself and put
+   "PlayStation Prompts" mod (Nexus Mods, $nexus, mod 86805) yourself and put
    its interfaceshared0.dds here as
        newvitas-mods\playstation-prompts\interfaceshared0.dds
    (next to the "cooked" folder). Without it the hints are written as words.
@@ -87,7 +94,7 @@ for your own use only: do not share it. The tools need nothing else installed.
 nvv-cooker.exe --list shows the steps; --from <step> / --only <step> run them again.
 
 Bringing a save of the original (vanilla + add-ons; not one made with mods) to the Vita:
-    nvv-fosimport.exe "<Documents>\My Games\FalloutNV\Saves\Save 12 ... .fos" cooked
+    nvv-fosimport.exe "<Documents>\My Games\$saves\Saves\Save 12 ... .fos" cooked
 It writes a new numbered slot in the "saves" folder next to "cooked"; copy that slot's
 folder to ux0:data/newvitas/saves/. The original save is only read.
 Translations: a Russian copy (its *_lang.esp plugins and fonts) and a simplified Chinese

@@ -1,0 +1,2 @@
+NVV_SCALE=auto
+NVV_VSYNC=0

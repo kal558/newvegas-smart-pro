@@ -21,7 +21,7 @@ State of work and plans: `~/Claude/fnv-trimui/HANDOFF-*.md` (newest first), merg
   - `nvv-verify`: reads every cooked file with this build's types (finds stale data on PC)
 - `nvforever/`: git submodule (NVForever, upstream libs used by the cookers). Don't edit.
 - `build/`: `build-arm.sh` (aarch64 build), `portmaster.py` (packaging, scrubs the username), linker shims.
-- `port/`, `portmaster/`: the PortMaster port folders and launch scripts. `release/`: the user's converter launcher (`Convert my game.bat`, `convert.ps1`). `etcconv/`: texture converter.
+- `port/<game>/`, `portmaster/<game>/` (`newvegas`, `fallout3`): the PortMaster port folders and launch scripts of each game; one engine binary serves both. Package with `python build/portmaster.py <program> nvforever newvitas <out> nv|fo3`; build with `build/build-arm.sh nv|fo3`. `release/`: the user's converter launcher (`Convert my game.bat`, `convert.ps1`). `etcconv/`: texture converter.
 
 ## Build (Git Bash)
 ```

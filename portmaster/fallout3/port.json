@@ -1,0 +1,48 @@
+{
+  "version": 4,
+  "name": "fallout3.zip",
+  "items": [
+    "Fallout 3.sh",
+    "fallout3"
+  ],
+  "items_opt": [],
+  "attr": {
+    "title": "Fallout 3",
+    "porter": [
+      "kal558"
+    ],
+    "desc": "Escape Vault 101 and search the ruins of Washington, D.C. for your father. An open-world role-playing game with shooting, exploration and choices that matter. Runs on New Vitas, an open-source clean-room engine.",
+    "desc_md": null,
+    "inst": "Buy Fallout 3 on GOG or Steam, convert it on a Windows PC with the steps at github.com/kal558/fallout3-smart-pro, and copy the converted gamedata folder to ports/fallout3/gamedata/.",
+    "inst_md": null,
+    "genres": [
+      "rpg",
+      "fps"
+    ],
+    "image": null,
+    "rtr": false,
+    "exp": true,
+    "runtime": [],
+    "store": [
+      {
+        "name": "GOG",
+        "gameurl": "https://www.gog.com/en/game/fallout_3_game_of_the_year_edition",
+        "developerurl": "https://bethesdagamestudios.com/"
+      },
+      {
+        "name": "Steam",
+        "gameurl": "https://store.steampowered.com/app/22370/Fallout_3_Game_of_the_Year_Edition/",
+        "developerurl": "https://bethesdagamestudios.com/"
+      }
+    ],
+    "availability": "paid",
+    "reqs": [
+      "!lowres",
+      "analog_2"
+    ],
+    "arch": [
+      "aarch64"
+    ],
+    "min_glibc": "2.28"
+  }
+}

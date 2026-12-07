@@ -4,3 +4,4 @@
 *.jpg binary
 *.rgb binary
 port/newvegas/*.txt text eol=lf
+port/fallout3/*.txt text eol=lf

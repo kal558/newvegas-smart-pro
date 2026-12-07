@@ -1,0 +1,9 @@
+This port needs your own copy of Fallout 3, converted on a Windows PC.
+
+1. Install Fallout 3 on the PC (the GOG or Steam version).
+2. Download fallout3-converter.zip from https://github.com/kal558/fallout3-smart-pro/releases/tag/converter
+   and unpack it somewhere with 25 GB free, outside the game's folder.
+3. Run "Convert my game.bat". It finds the game, only reads it, and takes 35 minutes or more.
+4. Copy everything inside the gamedata folder it makes into this folder.
+
+This folder should then hold game.snap and folders such as actors, interiors and textures.
