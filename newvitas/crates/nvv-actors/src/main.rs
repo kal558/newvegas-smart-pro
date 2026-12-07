@@ -1853,7 +1853,12 @@ fn main() {
                     })
                     .collect();
                 let name = full_name(&lo, a.npc.0).or(a.edid.clone()).unwrap_or_default();
-                (a.skeleton.clone(), parts, a.hat, a.height as f32, name, Some(skin), a.npc.0)
+                // Drawn at the race's height for its sex (RACE DATA) times the NPC's own (NAM6)
+                // [NVForever actor-flags.md §5]: Fallout 3's child races stand at 0.8, so
+                // without it Little Lamplight's, Megaton's and Vault 101's children were drawn
+                // as tall as the adults (their bodies are skinned to the adult skeleton).
+                let race = if a.race_height > 0.0 && a.race_height.is_finite() { a.race_height } else { 1.0 };
+                (a.skeleton.clone(), parts, a.hat, (a.height * race) as f32, name, Some(skin), a.npc.0)
             })
         } else {
             resolver.resolve_creature(FormId(base), FormId(r)).ok().map(|a| {
