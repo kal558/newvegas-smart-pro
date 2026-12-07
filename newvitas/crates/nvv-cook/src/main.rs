@@ -58,6 +58,11 @@ fn main() {
     // --lights: the interiors' lamps for the detection light (`interiors/lights.txt`).
     let lamps = args.iter().position(|a| a == "--lights").map(|i| args.remove(i)).is_some();
     let interiors: Option<usize> = opt_interiors(&mut args);
+    // --interior HEX: cook that one interior's geometry again (`interiors/<FormID>.nvc`) and stop.
+    let one_interior = args.iter().position(|a| a == "--interior").map(|i| {
+        args.remove(i);
+        u32::from_str_radix(args.remove(i).trim_start_matches("0x"), 16).expect("--interior HEX")
+    });
     if args.len() < 4 {
         eprintln!("usage: nvv-cook <Data dir> <nif schema dir> <out dir> [--world HEX] [--center X,Y] [--radius N] [--skip-mips N] <plugin>...");
         std::process::exit(2);
@@ -73,6 +78,15 @@ fn main() {
     let vfs = Vfs::open(&data, &plugins);
     let mut cooker = Cooker::new(&store, vfs, schema, out.clone(), skip_mips);
     cooker.prepare_dirs().expect("output folders");
+    if let Some(id) = one_interior {
+        let cell = store.cell(id).expect("--interior: no such cell");
+        let scene = store.load_scene_cell(cell).expect("interior");
+        std::fs::create_dir_all(out.join("interiors")).expect("interiors folder");
+        let mut stats = nvv_cook::InteriorStats::default();
+        let i = cooker.bake_interior(id, cell, &scene, &mut stats).expect("bake interior");
+        println!("interior {id:08X} {}: {} bytes in {:.1} s", i.name, stats.bytes, t.elapsed().as_secs_f32());
+        return;
+    }
 
     let (center, radius) = if all { ((0, 0), 64) } else { (center, radius) };
     // --cells "x,y;x,y;...": those cells only (the ones a change touches).

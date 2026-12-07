@@ -353,6 +353,10 @@ fn chunk_of(local: [f32; 2]) -> u8 {
     (cy * per_side + cx) as u8
 }
 
+/// How opaque placeable water is drawn (0-255) [decision: murky enough to read as water,
+/// the pool's floor still faintly visible].
+const PLACED_WATER_ALPHA: u8 = 200;
+
 fn alpha_key(a: Option<Alpha>) -> (AlphaKind, u8) {
     match a.unwrap_or(Alpha::Opaque) {
         Alpha::Opaque => (AlphaKind::Opaque, 0),
@@ -651,15 +655,23 @@ impl<'a> Cooker<'a> {
                 continue;
             }
             self.stats.instances += 1;
+            // Interiors only: outdoors the game's water reflects the sky, which a flat colour
+            // would not [decision: checked indoors only, Little Lamplight].
+            let water = if light.is_some() { self.placeable_water_color(p.base) } else { None };
             for part in &model.parts {
-                let tex = tex_slot(self, &part.texture);
-                let (alpha, aref) = alpha_key(part.alpha);
+                let (tex, (alpha, aref)) = match water {
+                    Some(_) => (nvv_cooked::NO_TEXTURE, (AlphaKind::Blend, 0)),
+                    None => (tex_slot(self, &part.texture), alpha_key(part.alpha)),
+                };
                 let xf = Xform::of(p);
                 batches.add(
                     (chunk, tex, alpha, aref, tier),
                     part.positions.len(),
                     |i| {
-                        let v = vertex_of(part, i, &xf, origin);
+                        let mut v = vertex_of(part, i, &xf, origin);
+                        if let Some(c) = water {
+                            v.3 = c;
+                        }
                         match light {
                             Some(l) => (v.0, v.1, v.2, l.lit([v.0[0] + origin[0], v.0[1] + origin[1], v.0[2] + origin[2]], v.1, v.3)),
                             None => v,
@@ -676,6 +688,23 @@ impl<'a> Cooker<'a> {
         self.stats.vertices += batches.iter().map(|b| b.vertex_count()).sum::<usize>();
         self.stats.triangles += batches.iter().map(|b| b.indices.len() / 3).sum::<usize>();
         CookedCell { world, grid, origin, textures: texture_names, heights: heights.map(|h| h.to_vec()), batches }
+    }
+
+    /// The colour a placeable water (PWAT) is drawn in: its water type's shallow colour, see-
+    /// through. The game draws these meshes with its water shader, not their own texture (the
+    /// Little Lamplight cave's pool came out a flat pale slab); the water type is DNAM's second
+    /// field [documented: xEdit PWAT DNAM flags, water; observed: WaterLittleLamplightMainCave
+    /// names WaterTypeLittleLamplightMainCave]. Its opacity (ANAM) is left out: 25 there, which
+    /// would hide the pool [decision].
+    fn placeable_water_color(&self, base: u32) -> Option<[u8; 4]> {
+        let r = self.store.get(base).ok().flatten()?;
+        if &r.header.sig != b"PWAT" {
+            return None;
+        }
+        let d = r.find(b"DNAM").filter(|d| d.len() >= 8)?;
+        let ty = self.store.remapper(r.plugin)(u32::from_le_bytes([d[4], d[5], d[6], d[7]]));
+        let w = self.store.get(ty).ok().flatten().and_then(|r| nvv_esm::sky::water_type(&r))?;
+        Some([w.shallow[0], w.shallow[1], w.shallow[2], PLACED_WATER_ALPHA])
     }
 
     fn instance_fits(&self, model: &Model, p: &Placement, origin: [f32; 3]) -> bool {
