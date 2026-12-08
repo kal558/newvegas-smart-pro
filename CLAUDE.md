@@ -51,3 +51,22 @@ To hear sound without speakers: `EXTRA="SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=<
 - Built programs and zips must not contain the username: `portmaster.py` scrubs; converter zips: replace the Windows username with x's. This repo is public: never write the username or home-folder paths into tracked files; use `~`.
 - Converter-side fixes need the user to re-convert: say so in the changelog.
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Don't ship a release unless asked.
+
+## Next session plan (written 2026-12-08; details in fnv-trimui/HANDOFF-2026-12-08.md)
+1. Wait for the user's device test of the `unify` builds (already on the SD card, old builds kept as `*.aarch64.bak`). Do not re-copy or re-verify them.
+2. On the user's OK: merge `unify` into `source` (newvegas-smart-pro), one `main` with ports/newvegas + ports/fallout3 and one release workflow for both zips (dry-run tag first), then archive fallout3-smart-pro with a pointer README.
+3. Run the new converter for each game once and confirm `game.txt` is written.
+4. Before any ship: full sound check (Pip-Boy, doors, pickups, menu clicks, melee) via the disk audio driver; changelog says to re-convert (kids' size, indoor water, FO3 voices, Pip-Boy sounds, faces).
+5. Then, one at a time: Lake Mead streaks (far LOD skirts under water), FO3 baby collision capsule/step-up, NV red-nose check after a re-cook, speed (fewer draw calls; music decoding off the main thread).
+6. Later: FO3 rules as a runtime struct in an NVForever fork, so one binary serves both games.
+
+## Spend fewer tokens (the user pays per window; follow these)
+- Start from this file and the newest handoff. Don't reread old transcripts or re-derive what a handoff states.
+- Never read big files whole (src/world.rs is 11k lines): `grep -n`, then `sed -n a,bp`. `git diff --stat` before any full diff.
+- Screenshots: compare numerically first (PIL); only view the frames that differ, cropped or scaled to ~480 px wide.
+- Logs: grep/tail; never cat a whole qa log.
+- Builds and long runs in the background with output filtered to `^error|Finished`.
+- Subagents: Sonnet by default, Haiku for QA sweeps, Opus only when Sonnet is stuck; one at a time unless the jobs are truly independent; briefs point here instead of repeating rules; reports capped at ~150 words with file paths, not prose.
+- One check per fact: trust verified hashes and committed notes; don't re-verify the same copy or build.
+- Batch work so each build/test cycle covers several fixes; ship in batches, not per fix.
+- Keep sessions short: at ~50% context, write the handoff and start a fresh session.
