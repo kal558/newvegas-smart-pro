@@ -86,7 +86,7 @@ impl Out {
 
 /// A SOUN's files (its FNAM under `sound\`: a file, or a folder of takes) copied to
 /// `<cooked>/sound`; names relative to that folder.
-fn sound_takes(lo: &LoadOrder, vfs: &mut nvv_cook::Vfs, listing: &[String], cooked: &Path, soun: u32) -> Vec<String> {
+fn sound_takes(lo: &LoadOrder, vfs: &mut nvv_cook::Vfs, listing: &[String], cooked: &Path, soun: u32, limit: usize) -> Vec<String> {
     let Some((_, rec)) = fnv_world::fields::winner(lo, soun) else { return Vec::new() };
     let Ok(subs) = rec.subrecords() else { return Vec::new() };
     let Some(f) = subs.iter().find(|s| &s.sig == b"FNAM") else { return Vec::new() };
@@ -101,8 +101,17 @@ fn sound_takes(lo: &LoadOrder, vfs: &mut nvv_cook::Vfs, listing: &[String], cook
     let dir = cooked.join("sound");
     let _ = std::fs::create_dir_all(&dir);
     let mut out = Vec::new();
-    for f in files.iter().take(8) {
-        let Some(bytes) = vfs.read(f) else { continue };
+    for f in files.iter().take(limit) {
+        // A file named .wav that the archives hold as .ogg, or the other way [observed: the
+        // acoustic spaces' loops].
+        let other = f.strip_suffix(".wav").map(|s| format!("{s}.ogg")).or_else(|| f.strip_suffix(".ogg").map(|s| format!("{s}.wav")));
+        let (f, bytes) = match vfs.read(f) {
+            Some(b) => (f, b),
+            None => match other.and_then(|o| vfs.read(&o).map(|b| (o, b))) {
+                Some((o, b)) => (&{ o }, b),
+                None => continue,
+            },
+        };
         let ext = if f.ends_with(".ogg") { "ogg" } else { "wav" };
         let rel = format!("{}.{ext}", nvv_cook::hash_name(f).trim_end_matches(".dds"));
         if std::fs::write(dir.join(&rel), bytes).is_ok() {
@@ -148,7 +157,7 @@ fn main() {
         }
     }
     cells.extend(&interiors);
-    let (markers, _) = audio::markers(&lo, &schema, &ix, cells.iter().copied());
+    let (markers, sound_markers) = audio::markers(&lo, &schema, &ix, cells.iter().copied());
     let place = |cell: u32| if interiors.contains(&cell) { format!("I{cell:08X}") } else { format!("W{:08X}", world_of.get(&cell).copied().unwrap_or(WORLD)) };
 
     let mut text = String::new();
@@ -245,7 +254,7 @@ fn main() {
         let mut sound = |id: Option<u32>| -> String {
             let Some(id) = id else { return "-".into() };
             takes.entry(id).or_insert_with(|| {
-                let t = sound_takes(&lo, &mut vfs, &listing, &cooked, id);
+                let t = sound_takes(&lo, &mut vfs, &listing, &cooked, id, 8);
                 if t.is_empty() { "-".into() } else { t.join(",") }
             }).clone()
         };
@@ -285,6 +294,109 @@ fn main() {
         std::fs::create_dir_all(&sky).expect("sky folder");
         std::fs::write(sky.join("regions.txt"), &t).expect("regions.txt");
         println!("weather regions: {n} with a weather list in WastelandNV");
+    }
+    // Ambient sound (`sound/ambient.txt`, `nvv_game::ambient`): the placed SOUN references
+    // that loop, the interiors' acoustic-space loops (CELL XCAS -> ASPC SNAM, by time of
+    // day) and the exteriors' region sounds (REGN RDSD, where its areas lie).
+    //  - `soun <SOUN> <min> <max> <loop 0/1> <file,...>` (attenuation distances, game units)
+    //  - `ref <W|I><cell> <SOUN> <x> <y> <z>`
+    //  - `room I<cell> <SOUN|-> x4` (dawn, afternoon, dusk, night)
+    //  - `wthr <WTHR> <SOUN,...>`: a weather's loops
+    //  - `rsnd <REGN> <SOUN> <weathers> <chance %>`
+    //  - `rarea <REGN> W<world> <x y> ...`: one polygon of the region's area
+    {
+        let all_listing = vfs.list("sound\\");
+        let mut info: HashMap<u32, Option<(f32, f32, bool, Vec<String>)>> = HashMap::new();
+        let mut want = |id: u32, limit: usize, info: &mut HashMap<u32, Option<(f32, f32, bool, Vec<String>)>>, vfs: &mut nvv_cook::Vfs| -> bool {
+            info.entry(id)
+                .or_insert_with(|| {
+                    let (_, rec) = fnv_world::fields::winner(&lo, id)?;
+                    let subs = rec.subrecords().ok()?;
+                    let d = subs.iter().find(|s| &s.sig == b"SNDD").map(|s| s.data.to_vec()).unwrap_or_default();
+                    // SNDD: min and max distance (x5, x100), then the flags at 4 [documented:
+                    // xEdit]; bit 4 is Loop.
+                    let (min, max) = if d.len() >= 2 { (d[0] as f32 * 5.0, d[1] as f32 * 100.0) } else { (100.0, 2000.0) };
+                    let looping = d.len() >= 8 && u32::from_le_bytes([d[4], d[5], d[6], d[7]]) & 0x10 != 0;
+                    let files = sound_takes(&lo, vfs, &all_listing, &cooked, id, limit);
+                    (!files.is_empty()).then_some((min, max, looping, files))
+                })
+                .is_some()
+        };
+        let mut ambient = String::new();
+        let mut placed = 0;
+        let mut refs = String::new();
+        for m in sound_markers.iter().filter(|m| !m.initially_disabled) {
+            // Only the loops: a placed sound that plays now and then is not here yet.
+            let looping = fnv_world::fields::winner(&lo, m.sound).and_then(|(_, r)| r.subrecords().ok()).and_then(|s| s.iter().find(|x| &x.sig == b"SNDD").map(|x| x.data.len() >= 8 && u32::from_le_bytes([x.data[4], x.data[5], x.data[6], x.data[7]]) & 0x10 != 0)).unwrap_or(false);
+            if !looping || !want(m.sound, 1, &mut info, &mut vfs) {
+                continue;
+            }
+            refs += &format!("ref {} {:08X} {:.0} {:.0} {:.0}
+", place(m.cell), m.sound, m.position[0], m.position[1], m.position[2]);
+            placed += 1;
+        }
+        let mut rooms = 0;
+        let mut room_lines = String::new();
+        for &cell in &interiors {
+            let Some(space) = audio::cell_audio(&lo, &schema, cell).acoustic_space.and_then(|a| forms.spaces.get(&a)) else { continue };
+            let loops: Vec<String> = space.loops.iter().map(|l| l.filter(|&s| want(s, 1, &mut info, &mut vfs)).map_or("-".to_string(), |s| format!("{s:08X}"))).collect();
+            if loops.iter().any(|l| l != "-") {
+                room_lines += &format!("room I{cell:08X} {}
+", loops.join(" "));
+                rooms += 1;
+            }
+        }
+        // The weathers' loops (wind, rain), heard outdoors while the weather lasts.
+        let mut weather_lines = String::new();
+        for (pi, recs) in lo.records.iter().enumerate() {
+            for r in recs.iter().filter(|r| &r.header.sig == b"WTHR") {
+                let Some(id) = lo.to_global(pi, r.header.form_id) else { continue };
+                if lo.winner(id).is_none_or(|(_, w)| !std::ptr::eq(w, *r)) {
+                    continue;
+                }
+                let Some(w) = fnv_world::sky::weather(&lo, &schema, id) else { continue };
+                let loops: Vec<String> = w.loops().map(|s| s.sound).filter(|&s| want(s, 1, &mut info, &mut vfs)).map(|s| format!("{s:08X}")).collect();
+                if !loops.is_empty() {
+                    weather_lines += &format!("wthr {id:08X} {}
+", loops.join(","));
+                }
+            }
+        }
+        // The regions' areas (REGN RPLD: x, y points of a polygon) in a cooked worldspace.
+        let mut region_lines = String::new();
+        let mut used_regions: BTreeSet<u32> = BTreeSet::new();
+        for &r in forms.region_sounds.keys() {
+            let Some((pi, rec)) = fnv_world::fields::winner(&lo, r) else { continue };
+            let Ok(subs) = rec.subrecords() else { continue };
+            let Some(world) = subs.iter().find(|s| &s.sig == b"WNAM" && s.data.len() >= 4).and_then(|s| lo.to_global(pi, u32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]))).filter(|w| worlds.contains(w)) else { continue };
+            for a in subs.iter().filter(|s| &s.sig == b"RPLD" && s.data.len() >= 24) {
+                let pts: Vec<String> = a.data.chunks_exact(8).map(|c| format!("{:.0} {:.0}", f32::from_le_bytes([c[0], c[1], c[2], c[3]]), f32::from_le_bytes([c[4], c[5], c[6], c[7]]))).collect();
+                region_lines += &format!("rarea {r:08X} W{world:08X} {}
+", pts.join(" "));
+                used_regions.insert(r);
+            }
+        }
+        let mut rsnd_lines = String::new();
+        for r in &used_regions {
+            for s in &forms.region_sounds[r] {
+                if want(s.sound, 3, &mut info, &mut vfs) {
+                    rsnd_lines += &format!("rsnd {r:08X} {:08X} {} {:.2}
+", s.sound, s.weathers, s.chance);
+                }
+            }
+        }
+        let mut ids: Vec<u32> = info.iter().filter(|(_, v)| v.is_some()).map(|(k, _)| *k).collect();
+        ids.sort();
+        for id in ids {
+            let (min, max, looping, files) = info[&id].clone().unwrap();
+            ambient += &format!("soun {id:08X} {min:.0} {max:.0} {} {}
+", looping as u8, files.join(","));
+        }
+        ambient += &(refs + &room_lines + &weather_lines + &rsnd_lines + &region_lines);
+        let sd = cooked.join("sound");
+        std::fs::create_dir_all(&sd).expect("sound folder");
+        std::fs::write(sd.join("ambient.txt"), &ambient).expect("ambient.txt");
+        println!("ambient: {placed} looping placed sounds, {rooms} acoustic spaces, {} regions with sounds, {} sounds", used_regions.len(), info.values().filter(|v| v.is_some()).count());
     }
     let all = set_lines + &ctrl_lines + &text + &type_lines + &bset_lines + &battle_lines + &script_lines;
     std::fs::write(dir.join("music.txt"), &all).expect("music.txt");

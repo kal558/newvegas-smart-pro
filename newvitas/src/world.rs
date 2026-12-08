@@ -611,6 +611,8 @@ pub struct World {
     ammo_seen: (u32, u32),
     sound: nvv_game::sound::GameSound,
     music: Option<nvv_game::music::Music>,
+    /// Ambient sound: placed loops, room tones, weather loops, region sounds.
+    ambient: Option<nvv_game::ambient::Ambient>,
     /// The weather system (`nvv_game::weather`): the climate's and the regions' lists,
     /// scripts' weathers, the change under way.
     weather_sys: Option<nvv_game::weather::Weather>,
@@ -1317,6 +1319,8 @@ pub fn load() -> Option<World> {
     crate::audio::start(mixer.clone());
     let music = nvv_game::music::Music::load(Path::new(config::cooked_dir()), mixer.clone());
     crate::info!("Music: {}", music.as_ref().map_or("no music/music.txt".to_string(), |m| format!("{} markers, {} battle sets, {} places with a music type{}", m.marker_count(), m.battle_set_count(), m.type_count().0, if m.type_count().1 { ", the default type outside" } else { "" })));
+    let ambient = nvv_game::ambient::Ambient::load(Path::new(config::cooked_dir()), mixer.clone()).filter(|_| std::env::var_os("NVV_NO_AMBIENT").is_none());
+    crate::info!("Ambient: {}", ambient.as_ref().map_or("no sound/ambient.txt".to_string(), |a| { let c = a.counts(); format!("{} placed loops, {} room tones, {} regions with sounds", c.0, c.1, c.2) }));
     // The weapons cooked for the player (`nvv-actors --weapons`): the first, the 9mm pistol,
     // in hand; else the single weapon of before.
     let first = nvv_game::weapon::WeaponDef::list(Path::new(config::cooked_dir())).first().and_then(|(id, _)| nvv_game::weapon::WeaponDef::load_id(Path::new(config::cooked_dir()), *id));
@@ -1740,6 +1744,7 @@ pub fn load() -> Option<World> {
         health_seen: -1.0,
         ammo_seen: (u32::MAX, 0),
         music,
+        ambient,
         sound: {
             let s = nvv_game::sound::GameSound::load(Path::new(config::cooked_dir()), mixer.clone());
             crate::info!("Sound: {} creatures with sounds, {} footstep sounds, {} sounds scripts play", s.creature_count(), s.footstep_count(), s.scripted_count());
@@ -3372,6 +3377,20 @@ impl World {
             let fighting = self.combat.engaged > 0 && self.combat.dead_for.is_none();
             if let Some(l) = m.update(place, self.eye, self.hour, fighting, real_dt, &spawn_job) {
                 crate::info!("{l}");
+            }
+        }
+        if let Some(a) = self.ambient.as_mut() {
+            let forward = Vec3::new(self.yaw.cos(), self.yaw.sin(), 0.0);
+            let weather = self.weather_sys.as_ref().map(|w| w.current).filter(|&w| w != 0);
+            // Tests on the PC: `NVV_AMBIENT_AT="I<cell>|W<world>,x,y,z"` listens from there.
+            let (place, eye) = match std::env::var("NVV_AMBIENT_AT").ok().and_then(|v| { let f: Vec<&str> = v.split([' ', ',']).collect(); let c = u32::from_str_radix(f.first()?.get(1..)?, 16).ok()?; let p = if f[0].starts_with('I') { Place::Interior(c) } else { Place::Exterior(c) }; Some((p, Vec3::new(f.get(1)?.parse().ok()?, f.get(2)?.parse().ok()?, f.get(3)?.parse().ok()?))) }) {
+                Some(t) => t,
+                None => (place, self.eye),
+            };
+            a.update(place, eye, forward, self.hour, weather, real_dt, &spawn_job);
+            static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            if std::env::var_os("NVV_AMBIENT_AT").is_some() && N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 300 == 0 {
+                crate::info!("Ambient: {:?} voices (wanted, started) at {place:?}, hour {:.1}", a.voice_counts(), self.hour);
             }
         }
         if self.game.running() {

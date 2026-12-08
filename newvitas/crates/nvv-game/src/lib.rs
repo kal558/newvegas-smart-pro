@@ -1,6 +1,7 @@
 //! Gameplay shared by the Vita app and the PC test tools.
 
 pub mod achievements;
+pub mod ambient;
 pub mod arms;
 pub mod barter;
 pub mod blastfx;
