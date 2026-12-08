@@ -47,6 +47,10 @@ pub struct GameSound {
     rng: u32,
     /// Whether a player sound's first take is cooked, looked for once ([`GameSound::player_or`]).
     cooked: HashMap<String, bool>,
+    /// The sound of taking an item (its base) and of a door (its base) opening
+    /// (`sound/pickup_sounds.txt`, `sound/door_sounds.txt`, `nvv-actors --soun`).
+    pickups: HashMap<u32, u32>,
+    door_sounds: HashMap<u32, u32>,
 }
 
 /// Volumes of the kinds of sound [hypothesis: to taste until the game's settings are in].
@@ -85,7 +89,14 @@ impl GameSound {
                 scripted.insert(id, Kind { min, max, files: files.split(',').map(|s| format!("sound/{s}")).collect() });
             }
         }
-        GameSound { mixer, dir: dir.to_path_buf(), cache: Default::default(), spawn: None, creatures, footsteps, scripted, voice: Arc::new(Mutex::new(VoiceState::None)), generation: 0, rng: 0x1234_5678, cooked: HashMap::new() }
+        // Which sound taking an item and opening a door make: `<base> <SOUN>` (the SOUN's files
+        // are among the scripts' sounds).
+        let pairs = |file: &str| -> HashMap<u32, u32> {
+            let t = std::fs::read_to_string(dir.join("sound").join(file)).unwrap_or_default();
+            t.lines().filter_map(|l| { let mut f = l.split(' '); Some((u32::from_str_radix(f.next()?, 16).ok()?, u32::from_str_radix(f.next()?, 16).ok()?)) }).collect()
+        };
+        let (pickups, door_sounds) = (pairs("pickup_sounds.txt"), pairs("door_sounds.txt"));
+        GameSound { mixer, dir: dir.to_path_buf(), cache: Default::default(), spawn: None, creatures, footsteps, scripted, voice: Arc::new(Mutex::new(VoiceState::None)), generation: 0, rng: 0x1234_5678, cooked: HashMap::new(), pickups, door_sounds }
     }
 
     /// Gives reference `new` the creature sounds cooked for `like` (a spawn template: the
@@ -112,6 +123,20 @@ impl GameSound {
             None => self.effect(&files, CREATURE_GAIN),
         }
         true
+    }
+
+    /// The sound of taking the item whose base is `base` (its YNAM); false when it has none
+    /// cooked.
+    pub fn pickup(&mut self, base: u32) -> bool {
+        let Some(&s) = self.pickups.get(&base) else { return false };
+        self.scripted(s, None, Vec3::ZERO, Vec3::X)
+    }
+
+    /// The sound of the door whose base is `base` opening (its SNAM), not placed: the player
+    /// goes through it.
+    pub fn door_opens(&mut self, base: u32) -> bool {
+        let Some(&s) = self.door_sounds.get(&base) else { return false };
+        self.scripted(s, None, Vec3::ZERO, Vec3::X)
     }
 
     /// SOUN `id` (cooked as a script's) not placed, among the music: not slowed with the

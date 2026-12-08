@@ -462,3 +462,29 @@ pub fn weapon_fx(lo: &LoadOrder, combat: &fnv_combat::CombatForms, fx: &fnv_comb
     }
     text
 }
+
+/// A melee or unarmed weapon has no shot sound (its WEAP's SNAM and XNAM are empty): its swing
+/// is the generic one, `WPNHandSwing` for fists and `WPNArmSwing` (Fallout 3: `FXSwing...`) for what is held [hypothesis:
+/// the SOUN names; the swing is played where a shot's sound would be, `sound fire`]. Returns the
+/// `sound fire` line, or nothing for a weapon that is not melee or already has its own.
+pub fn cook_melee_swing(lo: &LoadOrder, out: &mut Out, weapon_text: &str, clips_text: &str, soun_edids: &HashMap<String, u32>, listing: &[String]) -> String {
+    if weapon_text.lines().any(|l| l.starts_with("sound fire ")) {
+        return String::new();
+    }
+    let names: &[&str] = match clips_text.lines().find_map(|l| l.strip_prefix("prefix ")) {
+        Some("h2h") => &["wpnhandswing"],
+        // Fallout 3 has no WPNArmSwing: its swings are FXSwing by size.
+        Some("1hm") => &["wpnarmswing", "fxswingsmall"],
+        Some("2hm") => &["wpnarmswing", "fxswinglarge"],
+        _ => return String::new(),
+    };
+    let Some(&g) = names.iter().find_map(|n| soun_edids.get(*n)) else { return String::new() };
+    let mut cache = HashMap::new();
+    match sound_files(lo, out, g, &mut cache, listing) {
+        Some(files) => match files.splitn(3, ' ').nth(2).filter(|f| !f.is_empty()) {
+            Some(f) => format!("sound fire {f}\n"),
+            None => String::new(),
+        },
+        None => String::new(),
+    }
+}

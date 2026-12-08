@@ -188,7 +188,8 @@ impl ObjectDriver {
         }
         for (i, s) in out.sounds {
             let at = self.worlds[i].w_axis.truncate();
-            sound.scripted(s, Some(at), ear, forward);
+            let played = sound.scripted(s, Some(at), ear, forward);
+            log.push(format!("Object sound {s:08X} at ({:.0}, {:.0}, {:.0}), {:.0} away{}", at.x, at.y, at.z, at.distance(ear), if played { "" } else { ": not cooked" }));
         }
         log
     }

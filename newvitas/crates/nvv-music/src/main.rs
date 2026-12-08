@@ -376,6 +376,17 @@ fn main() {
                 used_regions.insert(r);
             }
         }
+        // New Vegas has only one region with sounds and an area (North Vegas); the open desert's
+        // wind, birds and insects are the region `AudioExtDesertDefault`, which has none: it
+        // is the default of the worldspace, so it gets one area as large as the world (listed
+        // last: the regions with a real area sound too).
+        if let Some(r) = forms.regions.values().find(|r| r.edid.as_deref().is_some_and(|e| e.eq_ignore_ascii_case("AudioExtDesertDefault"))).map(|r| r.form_id) {
+            if forms.region_sounds.contains_key(&r) && !used_regions.contains(&r) && worlds.contains(&WORLD) {
+                region_lines += &format!("rarea {r:08X} W{WORLD:08X} -1000000 -1000000 1000000 -1000000 1000000 1000000 -1000000 1000000
+");
+                used_regions.insert(r);
+            }
+        }
         let mut rsnd_lines = String::new();
         for r in &used_regions {
             for s in &forms.region_sounds[r] {

@@ -1559,7 +1559,8 @@ fn main() {
                         reload_sounds = weapon::cook_reload_sounds_fallback(&lo, &mut out, edid_str, &soun_edids, &listing);
                     }
                     let worn = firstperson::weapon_addon_layer(&actor_forms, &resolver, &mut out, id.0).map_or(String::new(), |m| format!("fp_worn {m}\n"));
-                    let text = t + &reload_sounds + &format!("vats {ap:.1} {cone:.3}\n") + &clips_text + &worn + &weapon::weapon_fx(&lo, &combat, &fx, &mut out, id, w, &modl, &listing);
+                    let swing = weapon::cook_melee_swing(&lo, &mut out, &t, &clips_text, &soun_edids, &listing);
+                    let text = t + &swing + &reload_sounds + &format!("vats {ap:.1} {cone:.3}\n") + &clips_text + &worn + &weapon::weapon_fx(&lo, &combat, &fx, &mut out, id, w, &modl, &listing);
                     let name = text.lines().find_map(|l| l.strip_prefix("name ")).unwrap_or("?").to_string();
                     std::fs::write(out_dir.join("weapon").join(format!("{:08X}.txt", id.0)), &text).unwrap();
                     println!("{:08X} {name}: {} clips", id.0, text.lines().filter(|l| l.starts_with("fp_") || l.starts_with("tp_")).count());

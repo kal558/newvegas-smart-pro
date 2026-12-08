@@ -64,6 +64,35 @@ pub fn cook(lo: &LoadOrder, out: &mut Out) -> String {
             }
         }
     }
+    // The sound of taking an item (its YNAM) and of a door opening (DOOR SNAM): New Vitas
+    // plays them as the player takes a loose item or goes through a door, which no script
+    // does (`sound/pickup_sounds.txt` and `sound/door_sounds.txt`: `<base> <SOUN>`).
+    let mut pickups = String::new();
+    let mut doors = String::new();
+    for (pi, recs) in lo.records.iter().enumerate() {
+        for r in recs {
+            let sig = &r.header.sig;
+            let door = sig == b"DOOR";
+            let item = [b"ALCH", b"AMMO", b"ARMO", b"BOOK", b"CCRD", b"CDCK", b"CHIP", b"CMNY", b"IMOD", b"INGR", b"KEYM", b"MISC", b"WEAP"].iter().any(|s| *s == sig);
+            if !door && !item {
+                continue;
+            }
+            let Some(base) = lo.to_global(pi, r.header.form_id) else { continue };
+            if lo.winner(base).is_none_or(|(_, w)| !std::ptr::eq(w, *r)) {
+                continue;
+            }
+            let Ok(subs) = r.subrecords() else { continue };
+            let want: &[u8; 4] = if door { b"SNAM" } else { b"YNAM" };
+            let Some(s) = subs.iter().find(|s| &s.sig == want && s.data.len() >= 4) else { continue };
+            let local = u32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]);
+            let Some(g) = lo.to_global(pi, local) else { continue };
+            if lo.winner(g).is_some_and(|(_, w)| &w.header.sig == b"SOUN") {
+                named.insert(g);
+                let line = format!("{base:08X} {g:08X}\n");
+                if door { doors += &line } else { pickups += &line }
+            }
+        }
+    }
     // The Geiger counter's three bursts (NVForever radiation.md §5): played by New Vitas
     // itself while the player takes radiation, not by a script.
     for (pi, recs) in lo.records.iter().enumerate() {
@@ -90,5 +119,7 @@ pub fn cook(lo: &LoadOrder, out: &mut Out) -> String {
     let dir = out.dir.join("sound");
     std::fs::create_dir_all(&dir).expect("sound folder");
     std::fs::write(dir.join("script_sounds.txt"), &text).expect("script_sounds.txt");
-    format!("script sounds: {} SOUN named by scripts, {} cooked, {missing} without a file", named.len(), text.lines().count())
+    std::fs::write(dir.join("pickup_sounds.txt"), &pickups).expect("pickup_sounds.txt");
+    std::fs::write(dir.join("door_sounds.txt"), &doors).expect("door_sounds.txt");
+    format!("script sounds: {} SOUN named by scripts, items and doors, {} cooked, {missing} without a file; {} item and {} door sounds listed", named.len(), text.lines().count(), pickups.lines().count(), doors.lines().count())
 }

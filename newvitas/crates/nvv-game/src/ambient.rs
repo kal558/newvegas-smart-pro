@@ -282,8 +282,11 @@ impl Ambient {
     /// One roll of the sounds of the regions around `pos`.
     fn region_roll(&mut self, world: u32, pos: Vec3, spawn: Spawn) {
         let regions: Vec<u32> = self.areas.iter().filter(|(r, w, p)| *w == world && self.region_sounds.contains_key(r) && inside(p, pos.x, pos.y)).map(|a| a.0).collect();
-        let mut pick = self.random() % 100;
+        // The roll is over the sum of the chances (a region with a lot of sounds listed their
+        // chances sum over 100: a roll of 0-99 only ever reached the first few, never the wind).
         for r in regions {
+            let total: f32 = self.region_sounds[&r].iter().map(|s| s.2).sum();
+            let pick = self.random() % (total.max(100.0) as u32);
             let mut at = 0.0;
             for &(id, _weathers, chance) in &self.region_sounds[&r] {
                 at += chance;
@@ -295,7 +298,6 @@ impl Ambient {
                     return;
                 }
             }
-            pick = self.random() % 100;
         }
     }
 

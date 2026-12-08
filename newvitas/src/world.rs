@@ -10690,6 +10690,9 @@ impl World {
                 let gone = !self.game.ref_enabled(fid);
                 crate::info!("Take {name} ({fid:08X}): {v}{}", if gone { "; gone from the world" } else { "; still there" });
                 if gone {
+                    if let Some(base) = self.game.ref_base(fid) {
+                        self.sound.pickup(base);
+                    }
                     self.loose.objs[k].taken = true;
                     self.loose_phys.remove(fid);
                     self.item = None;
@@ -16039,6 +16042,9 @@ impl World {
                         if self.game.player_place() != before {
                             self.trip = true;
                             crate::info!("Door {:08X}: through to {}", d.form_id, self.place_name(d.to));
+                            if let Some(base) = self.game.ref_base(d.form_id) {
+                                self.sound.door_opens(base);
+                            }
                             if self.settings.save_on_travel {
                                 self.save_timer = self.save_timer.min(1.0);
                             }

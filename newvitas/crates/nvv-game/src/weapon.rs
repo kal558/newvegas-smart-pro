@@ -260,8 +260,11 @@ impl WeaponDef {
                         let donor = WeaponDef::parse(&text);
                         w.clips = donor.clips;
                         w.impacts = donor.impacts;
-                        if let Some(eq) = donor.sounds.get("equip") {
-                            w.sounds.insert("equip".to_string(), eq.clone());
+                        // The swing too (`sound fire` of a fist weapon: nvv-actors cook_melee_swing).
+                        for kind in ["equip", "fire"] {
+                            if let Some(s) = donor.sounds.get(kind) {
+                                w.sounds.insert(kind.to_string(), s.clone());
+                            }
                         }
                         break;
                     }
