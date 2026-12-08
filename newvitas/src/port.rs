@@ -356,7 +356,10 @@ pub unsafe fn vglSwapBuffers(_common_dialog: u8) {
     (s.gl.glInvalidateFramebuffer)(FRAMEBUFFER, 1, depth.as_ptr());
     (s.gl.glBindFramebuffer)(READ_FRAMEBUFFER, s.fbo);
     (s.gl.glBindFramebuffer)(DRAW_FRAMEBUFFER, 0);
-    let [x0, y0, x1, y1] = fit(s.out.0, s.out.1);
+    // Fullscreen can land after the window is made (Wayland/sway on ROCKNIX), so ask every frame.
+    let mut out = s.out;
+    (sdl().SDL_GL_GetDrawableSize)(s.window as P, &mut out.0, &mut out.1);
+    let [x0, y0, x1, y1] = fit(out.0, out.1);
     if (x0, y0) != (0, 0) {
         (s.gl.glClearBufferfv)(0x1800, 0, [0.0f32, 0.0, 0.0, 1.0].as_ptr());
     }
