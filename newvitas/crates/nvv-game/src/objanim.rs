@@ -14,7 +14,7 @@
 //!   close while opening (or the reverse) it turns back from the same fraction of the other
 //!   sequence; while it swings its moving parts are not solid.
 
-use nvv_cooked::objects::{Kind, ObjModel, Objects};
+use nvv_cooked::objects::{Kind, ObjModel, Objects, AMBIENT_SEQ};
 use std::collections::HashMap;
 
 /// How a group starts (PlayGroup's flag).
@@ -85,13 +85,38 @@ pub struct ObjAnims {
     by_ref: HashMap<u32, usize>,
 }
 
+/// The sequence an ambient object loops: its own controllers' clip, else its Idle (or
+/// SpecialIdle) sequence, when that moves something.
+fn ambient_seq(m: &ObjModel) -> Option<usize> {
+    let has = |s: &nvv_cooked::objects::Seq| s.clip.is_some();
+    let find = |n: &str| m.seqs.iter().position(|s| has(s) && s.name.eq_ignore_ascii_case(n));
+    find(AMBIENT_SEQ).or_else(|| find("Idle")).or_else(|| find("SpecialIdle"))
+}
+
 fn seq_len(m: &ObjModel, s: usize) -> f32 {
     m.seqs.get(s).map_or(0.0, |s| s.length.max(0.0))
 }
 
 impl ObjAnims {
     pub fn new(objs: &Objects) -> ObjAnims {
-        ObjAnims { states: vec![State::default(); objs.objs.len()], by_ref: objs.objs.iter().enumerate().map(|(i, o)| (o.form_id, i)).collect() }
+        // Ambient objects loop their own sequence from the start, each at its own phase.
+        let states = objs
+            .objs
+            .iter()
+            .map(|o| {
+                let m = &objs.models[o.model];
+                let seq = (o.kind == Kind::Ambient).then(|| ambient_seq(m)).flatten();
+                match seq {
+                    Some(seq) => {
+                        let len = seq_len(m, seq);
+                        let t = if len > 0.0 { (o.form_id.wrapping_mul(2654435761) >> 8) as f32 / (1u32 << 24) as f32 * len } else { 0.0 };
+                        State { shown: Some(Playing { seq, t, group: 0 }), live: true, ..State::default() }
+                    }
+                    None => State::default(),
+                }
+            })
+            .collect();
+        ObjAnims { states, by_ref: objs.objs.iter().enumerate().map(|(i, o)| (o.form_id, i)).collect() }
     }
 
     pub fn index(&self, r: u32) -> Option<usize> {
@@ -151,6 +176,10 @@ impl ObjAnims {
     /// last asked of it (`ObjectAnims::asked`): a clamped one at its end, a loop from its
     /// start; none: its stored pose.
     pub fn show_asked(&mut self, objs: &Objects, i: usize, asked: Option<(u16, &str)>) {
+        // An ambient object keeps looping its own sequence unless a script asked for another.
+        if asked.is_none() && objs.objs[i].kind == Kind::Ambient {
+            return;
+        }
         let m = &objs.models[objs.objs[i].model];
         let st = &mut self.states[i];
         st.queued = None;

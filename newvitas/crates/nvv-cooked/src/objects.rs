@@ -26,6 +26,9 @@ pub enum Kind {
     Activator,
     /// Scripts play its groups (`PlayGroup`).
     Group,
+    /// A model that moves by itself, looping from the start (`NiTransformController`s no
+    /// sequence drives: circling vultures, turning fans); its `$ambient` sequence plays always.
+    Ambient,
 }
 
 impl Kind {
@@ -34,6 +37,7 @@ impl Kind {
             Kind::Door => 'd',
             Kind::Activator => 'a',
             Kind::Group => 'g',
+            Kind::Ambient => 'm',
         }
     }
 
@@ -42,6 +46,7 @@ impl Kind {
             "d" => Some(Kind::Door),
             "a" => Some(Kind::Activator),
             "g" => Some(Kind::Group),
+            "m" => Some(Kind::Ambient),
             _ => None,
         }
     }
@@ -61,6 +66,9 @@ pub struct Seq {
     /// Sounds its text keys name: (seconds from its start, SOUN).
     pub sounds: Vec<(f32, u32)>,
 }
+
+/// The name of the looping sequence an [`Kind::Ambient`] object plays.
+pub const AMBIENT_SEQ: &str = "$ambient";
 
 pub type Tri = [[f32; 3]; 3];
 

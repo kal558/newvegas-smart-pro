@@ -178,6 +178,99 @@ fn fades(objects: &[fnv_nif::scene::SceneObject], dec: &fnv_nif::scene::Decoded,
 struct Look {
     door: bool,
     moving: Vec<String>,
+    /// Free `NiTransformController`s that move a node by themselves (see [`free_tracks`]).
+    ambient: bool,
+}
+
+/// The sequences an ambient object loops from load.
+fn is_idle(name: &str) -> bool {
+    name.eq_ignore_ascii_case("idle") || name.eq_ignore_ascii_case("specialidle")
+}
+
+/// A transform controller no sequence drives: its node, track and own timing.
+struct FreeTrack {
+    node: String,
+    track: fnv_nif::anim::TransformTrack,
+    start: f32,
+    stop: f32,
+    frequency: f32,
+    phase: f32,
+    cycle: i64,
+}
+
+impl FreeTrack {
+    fn time(&self, clock: f32) -> f32 {
+        let (len, x) = (self.stop - self.start, clock * self.frequency + self.phase - self.start);
+        match self.cycle {
+            2 => self.start + x.clamp(0.0, len),
+            1 => {
+                let m = x.rem_euclid(2.0 * len);
+                self.start + if m > len { 2.0 * len - m } else { m }
+            }
+            _ => self.start + x.rem_euclid(len),
+        }
+    }
+
+    fn period(&self) -> f32 {
+        (self.stop - self.start) / self.frequency * if self.cycle == 1 { 2.0 } else { 1.0 }
+    }
+
+    /// Whether it turns or moves its node over its span.
+    fn moves(&self) -> bool {
+        let t0 = self.start;
+        let (p0, q0, s0) = (self.track.translation.sample(t0), self.track.rotation_at(t0), self.track.scale.sample(t0));
+        (1..=16).any(|k| {
+            let t = self.start + (self.stop - self.start) * k as f32 / 16.0;
+            let dp = match (p0, self.track.translation.sample(t)) {
+                (Some(a), Some(b)) => a.iter().zip(b).any(|(a, b)| (a - b).abs() > 0.01),
+                _ => false,
+            };
+            let dq = match (q0, self.track.rotation_at(t)) {
+                (Some(a), Some(b)) => a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>().abs() < 0.99999,
+                _ => false,
+            };
+            let ds = match (s0, self.track.scale.sample(t)) {
+                (Some(a), Some(b)) => (a[0] - b[0]).abs() > 1e-3,
+                _ => false,
+            };
+            dp || dq || ds
+        })
+    }
+}
+
+/// The `NiTransformController`s of a model that no sequence drives (Active, not manager
+/// controlled) and that move their node: the vultures circling over the wasteland
+/// (`effects\ambient\fxvultures01.nif`), turning fans. The same reading as NVForever's
+/// `free_transform_tracks` (engine/nvf-assets, which is not a library of this engine).
+fn free_tracks(file: &fnv_nif::file::NifFile, dec: &fnv_nif::scene::Decoded) -> Vec<FreeTrack> {
+    let mut out = Vec::new();
+    for (i, b) in file.blocks.iter().enumerate() {
+        if b.type_name != "NiTransformController" {
+            continue;
+        }
+        let Ok(c) = &dec.blocks[i] else { continue };
+        let flags = c.int("flags").unwrap_or(0);
+        if flags & 0x8 == 0 || flags & 0x20 != 0 {
+            continue;
+        }
+        let name_of = |b: i32| dec.get(b).and_then(|n| n.text("name")).filter(|n| !n.is_empty()).map(str::to_string);
+        let (Some(node), Some(interp)) = (c.block_ref("target").and_then(name_of), c.block_ref("interpolator").filter(|&r| r >= 0)) else { continue };
+        let Some(kind) = file.blocks.get(interp as usize).map(|b| b.type_name.as_str()) else { continue };
+        let Some(track) = fnv_nif::anim::transform_track(dec, interp, kind) else { continue };
+        let t = FreeTrack {
+            node,
+            track,
+            start: c.float("start_time").unwrap_or(0.0),
+            stop: c.float("stop_time").unwrap_or(0.0),
+            frequency: c.float("frequency").filter(|f| *f > 0.0).unwrap_or(1.0),
+            phase: c.float("phase").unwrap_or(0.0),
+            cycle: (flags >> 1) & 3,
+        };
+        if t.stop > t.start && t.period().is_finite() && t.moves() {
+            out.push(t);
+        }
+    }
+    out
 }
 
 fn look(out: &mut Out, path: &str) -> Option<Look> {
@@ -185,8 +278,13 @@ fn look(out: &mut Out, path: &str) -> Option<Look> {
     let file = fnv_nif::file::NifFile::parse(&bytes, Some(&out.schema)).ok()?;
     let dec = fnv_nif::scene::Decoded::new(&file, &bytes, &out.schema);
     let anim = fnv_collide::anim::ModelAnim::new(&file, &dec);
+    // Plays by itself (NVForever: a placed model loops its Idle or SpecialIdle sequence from
+    // load, and its free controllers): not the trees, which sway where thousands stand, nor
+    // the items lying about, which keep their stored pose (effects-animation-audit.md §3).
+    let own = !path.contains(r"\trees\") && !path.contains(r"\weapons\");
+    let ambient = own && !free_tracks(&file, &dec).is_empty();
     if anim.sequences.is_empty() {
-        return Some(Look { door: false, moving: Vec::new() });
+        return Some(Look { door: false, moving: Vec::new(), ambient });
     }
     let shapes: Vec<usize> = fnv_nif::scene::scene_objects(&file, &dec).iter().filter(|o| !o.is_node).map(|o| o.block).collect();
     let moved = shapes.iter().any(|&b| anim.moves_block(b));
@@ -197,7 +295,8 @@ fn look(out: &mut Out, path: &str) -> Option<Look> {
             moving.push(n);
         }
     }
-    Some(Look { door: moved && anim.door().is_some(), moving })
+    let idle = own && moving.iter().any(|n| is_idle(n));
+    Some(Look { door: moved && anim.door().is_some(), moving, ambient: ambient || idle })
 }
 
 fn pose_of(t: &fnv_nif::scene::Transform) -> Pose {
@@ -316,6 +415,44 @@ fn cook_model_with(out: &mut Out, path: &str, edids: &HashMap<String, u32>, soun
         sounds.extend(keyed.iter().map(|k| k.1));
         seqs.push(Seq { name, clip, length: fnv_collide::anim::sequence_end(s.start_time, s.stop_time, &s.text_keys), clamp: s.cycle_type == 2, moves: moved, sounds: keyed });
     }
+    // What moves by itself: one looping clip over the controllers' own timings (the cycle
+    // of the longest; the vultures' are one and the same).
+    let free = if seqs.iter().any(|s| s.clip.is_some() && is_idle(&s.name)) { Vec::new() } else { free_tracks(&nif, &dec) };
+    let mut bones: Vec<u16> = Vec::new();
+    let mut used: Vec<&FreeTrack> = Vec::new();
+    for t in &free {
+        let Some(&b) = sk.by_name.get(&t.node) else { continue };
+        if (sk.bones[b].parent.is_none() && !root_tracks) || bones.contains(&(b as u16)) {
+            continue;
+        }
+        bones.push(b as u16);
+        used.push(t);
+    }
+    if !used.is_empty() {
+        let len = used.iter().map(|t| t.period()).fold(0.0f32, f32::max).min(600.0);
+        let n = ((len * FPS).round() as usize).max(1) + 1;
+        let frames: Vec<Vec<Pose>> = (0..n)
+            .map(|f| {
+                let clock = (f as f32 / FPS).min(len);
+                bones
+                    .iter()
+                    .zip(&used)
+                    .map(|(&b, t)| {
+                        let bind = pose_of(&sk.bones[b as usize].local);
+                        let at = t.time(clock);
+                        Pose {
+                            t: t.track.translation.sample(at).unwrap_or(bind.t),
+                            q: t.track.rotation_at(at).unwrap_or(bind.q),
+                            s: t.track.scale.sample(at).map(|[v]| v).filter(|v| v.is_finite()).unwrap_or(bind.s),
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        let name = format!("{}.nvk", short_hash(&format!("{path}|{}", nvv_cooked::objects::AMBIENT_SEQ)));
+        out.write("anims", &name, &AnimFile { fps: FPS, bones: bones.clone(), frames }.to_packed());
+        seqs.push(Seq { name: nvv_cooked::objects::AMBIENT_SEQ.to_string(), clip: Some(name), length: len, clamp: false, moves: bones, sounds: Vec::new() });
+    }
     if seqs.iter().all(|s| s.clip.is_none()) {
         return None;
     }
@@ -385,7 +522,7 @@ pub fn cook(lo: &LoadOrder, schema: &fnv_esm::Schema, ix: &WorldIndex, forms: &F
         let candidate = match &sig {
             b"DOOR" => !p.teleport,
             b"ACTI" => true,
-            b"STAT" | b"MSTT" | b"CONT" => targeted,
+            b"STAT" | b"MSTT" | b"CONT" => true,
             _ => false,
         };
         if !candidate {
@@ -402,6 +539,7 @@ pub fn cook(lo: &LoadOrder, schema: &fnv_esm::Schema, ix: &WorldIndex, forms: &F
             b"DOOR" if l.door => Kind::Door,
             b"DOOR" => continue,
             b"ACTI" if l.door => Kind::Activator,
+            b"STAT" | b"MSTT" | b"ACTI" if l.ambient && !targeted => Kind::Ambient,
             _ if targeted && !l.moving.is_empty() => Kind::Group,
             _ => continue,
         };
@@ -442,6 +580,7 @@ pub fn cook(lo: &LoadOrder, schema: &fnv_esm::Schema, ix: &WorldIndex, forms: &F
             Kind::Door => "doors",
             Kind::Activator => "activators that open",
             Kind::Group => "objects scripts animate",
+            Kind::Ambient => "ambient (move by themselves)",
         }).or_default() += 1;
         set.objs.push(Obj {
             form_id: r,

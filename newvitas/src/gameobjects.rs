@@ -158,7 +158,10 @@ impl ObjectDriver {
         }
         for (k, &i) in self.here.iter().enumerate() {
             let o = &self.objs.objs[i];
-            if check && game.running() {
+            // An ambient object nothing enables or disables (plain set dressing, which the
+            // game's world does not hold: it would read as not enabled) stays as placed.
+            let plain = o.kind == Kind::Ambient && o.flags & (flags::HIDDEN | flags::TOGGLED) == 0;
+            if check && game.running() && !plain {
                 self.hidden[i] = !game.ref_enabled(o.form_id);
             }
             if o.kind == Kind::Door {
